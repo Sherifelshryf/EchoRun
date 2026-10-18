@@ -52,6 +52,7 @@ namespace EchoRun.EditorTools
             Camera cam = GetReference<Camera>(game, "gameCamera");
             var menuPanel = GetReference<GameObject>(hud, "menuPanel");
             var hudRoot = GetReference<GameObject>(hud, "hudRoot");
+            var gameOverPanel = GetReference<GameObject>(hud, "gameOverPanel");
             GameConfig config = game.Config;
 
             Directory.CreateDirectory(OutputFolder);
@@ -93,12 +94,30 @@ namespace EchoRun.EditorTools
                 Debug.Log($"[PreviewCapture] {res.x}x{res.y}: arena {layout.ArenaSize}, ortho {layout.OrthographicSize:0.###}");
             }
 
-            CaptureEchoStates(game, cam, config, Resolutions[Resolutions.Length - 1]);
+            Vector2Int last = Resolutions[Resolutions.Length - 1];
+            gameOverPanel.SetActive(true);
+            Render(cam, last.x, last.y, Path.Combine(OutputFolder, $"{last.x}x{last.y}_gameover.png"));
+            gameOverPanel.SetActive(false);
+
+            CapturePickups(game, cam, config, last);
+            CaptureEchoStates(game, cam, config, last);
             ShaderUtil.allowAsyncCompilation = previousAsync;
 
             // Discard the temporary changes.
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Debug.Log("[PreviewCapture] Wrote previews to " + Path.GetFullPath(OutputFolder));
+        }
+
+        /// <summary>Places one of each pickup next to the player to check their look and contrast.</summary>
+        private static void CapturePickups(GameManager game, Camera cam, GameConfig config, Vector2Int res)
+        {
+            CollectibleSpawner spawner = game.Collectibles;
+            var history = new EchoRecorder(4, 0f);
+            spawner.Initialize(config, game.Arena, history, game.Player, game.Echo);
+            Vector2 p = game.Player.Position;
+            spawner.SpawnAt(CollectibleType.EnergyCell, p + new Vector2(-1.6f, 1.2f), 0f);
+            spawner.SpawnAt(CollectibleType.ResonanceSpark, p + new Vector2(1.6f, 1.2f), 0f);
+            Render(cam, res.x, res.y, Path.Combine(OutputFolder, $"{res.x}x{res.y}_pickups.png"));
         }
 
         /// <summary>Drives the echo with a synthetic path to show its "incoming" cue and active look (no trail: it needs frames).</summary>

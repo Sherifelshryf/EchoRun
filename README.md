@@ -2,7 +2,7 @@
 
 A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing orb to collect energy. Five seconds later, your past movement replays as a physical **echo**. The echo can collect purple Resonance sparks for you, but touching it ends the run.
 
-> Status: **Phases 1–3 are complete** (foundation, player movement, echo recording and playback). Pickups, collisions, saving, audio and ads don't exist yet. See `BUILD_STATUS.md`.
+> Status: **Phases 1–4 are complete**: a full run works (move, collect, the echo replays, a collision ends the run, restart). Tutorial, settings, saving, audio, effects and ads don't exist yet. See `BUILD_STATUS.md`.
 
 ## Requirements
 - Unity **6000.4.2f1** (Unity 6.4) via Unity Hub.
@@ -30,6 +30,8 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 | Player input and movement | `PlayerController` + `MovementMath` | Polls `Pointer.current` (mouse or primary touch). No physics yet. |
 | Echo history | `EchoRecorder` | Plain C# ring buffer of (run time, position). See below. |
 | Echo | `EchoPlayback` | On the Echo prefab. Phases: Hidden → Incoming (cue) → Active (dangerous). |
+| Pickups | `Collectible`, `CollectibleSpawner` | Pooled. The spawner decides placement, who can collect, and value. |
+| Collision | `CollisionMath` (called by `GameManager`) | Swept circle tests. No physics engine. |
 | UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference. |
 | Tuning | `Assets/Settings/GameConfig.asset` | Created once by the builder and never overwritten. |
 | Scene generation | `Editor/GameSceneBuilder` | Reproducible. Rebuilding replaces manual scene edits. |
@@ -45,6 +47,14 @@ Future systems are planned in brief §7: echo recording and playback (timestampe
 - **Phases.** *Hidden* until `echoCueDuration` (1.5 s) before the delay ends. Then *Incoming*: a ring closes in on the emergence point while a faint ghost fades up; it isn't dangerous. Then *Active*: it replays the path, leaves a trail, and `IsDangerous` is true (collision arrives in Phase 4).
 - **Restart** clears the history and hides the echo, and the trail is cleared whenever the echo appears, so nothing streaks or teleports in from an old run.
 - Changes to the echo timing in `GameConfig` take effect on the next scene load (the buffer size depends on them).
+
+## Scoring, pickups and collision
+- **Energy cell** (gold hexagon): only the **player** collects it, for `energyCellScore` (10). Up to `maxEnergyCells` (3) are active at once, one every `energyCellSpawnInterval` (1.5 s) while below the cap. A spawn spot must be at least the cell radius + 0.35 from the walls, 1.8 from the player, 1.5 from the visible echo and 1.0 from other pickups. If no valid spot is found after 16 tries, it waits until the next frame.
+- **Resonance spark** (pink four-point star): only the **active echo** collects it, for `resonanceSparkScore` (25). It's placed on a point of the player's *recorded path* that the player left at least `sparkMinPathAge` (1 s) ago and that the echo will reach no sooner than `sparkMinLeadTime` (1.5 s) from now. It must also be 1.2 from the player and the echo. Because the echo replays exactly that path, it always reaches the spark; sparks also preview the echo's route.
+- Each pickup pays out **once**: `Collectible.TryCollect()` only succeeds while it's active. Score changes only while playing.
+- **Echo collision**: when the echo is active, the run ends if the player and echo centres come within `2 × playerRadius − echoHitForgiveness` (0.47) of each other at the *same moment* within the frame. `EndRun()` only takes effect once.
+- **Why no Physics2D:** collisions are swept geometry tests run by `GameManager` at a fixed point in the frame. That makes them deterministic and testable, independent of the physics clock and immune to fast-movement tunnelling. There are no Rigidbody2D, Collider2D or layer-matrix settings to maintain. `GameManager.EchoCollisionEnabled` (Inspector: "echo Collision Enabled") can switch collisions off to observe the echo while playtesting.
+- **Game over** freezes the run (timer, score, echo, spawner) and shows RUN OVER with the score, RESTART and MENU. Restart clears the pickups, history and echo.
 
 ## Ads
 Not implemented yet (Phase 7). The game will compile and run with ads disabled.

@@ -15,6 +15,12 @@ namespace EchoRun
         [SerializeField] private GameObject menuPanel;
         [SerializeField] private Button playButton;
 
+        [Header("Game over")]
+        [SerializeField] private GameObject gameOverPanel;
+        [SerializeField] private Text finalScoreText;
+        [SerializeField] private Button restartButton;
+        [SerializeField] private Button menuButton;
+
         private GameManager game;
         private int shownScore = -1;
         private int shownSeconds = -1;
@@ -24,6 +30,8 @@ namespace EchoRun
             game = gameManager;
             game.StateChanged += OnStateChanged;
             playButton.onClick.AddListener(game.StartRun);
+            restartButton.onClick.AddListener(game.StartRun);
+            menuButton.onClick.AddListener(game.ReturnToMenu);
             OnStateChanged(game.State);
         }
 
@@ -34,9 +42,12 @@ namespace EchoRun
                 game.StateChanged -= OnStateChanged;
             }
 
-            if (playButton != null)
+            foreach (Button button in new[] { playButton, restartButton, menuButton })
             {
-                playButton.onClick.RemoveAllListeners();
+                if (button != null)
+                {
+                    button.onClick.RemoveAllListeners();
+                }
             }
         }
 
@@ -66,6 +77,11 @@ namespace EchoRun
         {
             menuPanel.SetActive(state == RunState.Menu);
             hudRoot.SetActive(state != RunState.Menu);
+            gameOverPanel.SetActive(state == RunState.GameOver);
+            if (state == RunState.GameOver)
+            {
+                finalScoreText.text = "Score " + game.Score;
+            }
         }
     }
 }

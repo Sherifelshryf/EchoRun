@@ -26,8 +26,27 @@ MonoBehaviour:
   echoSampleInterval: 0.02
   echoHistoryBufferSeconds: 1
   echoCueDuration: 1.5
+  echoHitForgiveness: 0.08
+  energyCellScore: 10
+  energyCellRadius: 0.22
+  maxEnergyCells: 3
+  energyCellSpawnInterval: 1.5
+  cellMinDistanceFromPlayer: 1.8
+  cellMinDistanceFromEcho: 1.5
+  resonanceSparkScore: 25
+  resonanceSparkRadius: 0.2
+  maxResonanceSparks: 2
+  resonanceSparkSpawnInterval: 3
+  sparkMinPathAge: 1
+  sparkMinLeadTime: 1.5
+  sparkMinDistanceFromPlayer: 1.2
+  sparkMinDistanceFromEcho: 1.2
+  pickupWallMargin: 0.35
+  minDistanceBetweenPickups: 1
   backgroundColor: {r: 0.027, g: 0.035, b: 0.075, a: 1}
   arenaFloorColor: {r: 0.047, g: 0.066, b: 0.13, a: 1}
   arenaBorderColor: {r: 0.18, g: 0.9, b: 0.84, a: 0.75}
   playerColor: {r: 0.25, g: 0.96, b: 1, a: 1}
   echoColor: {r: 0.72, g: 0.3, b: 1, a: 0.6}
+  energyCellColor: {r: 1, g: 0.82, b: 0.3, a: 1}
+  resonanceSparkColor: {r: 1, g: 0.38, b: 0.84, a: 1}

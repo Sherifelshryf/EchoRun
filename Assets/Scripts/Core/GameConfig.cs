@@ -52,11 +52,43 @@ namespace EchoRun
         [Tooltip("How long the 'echo incoming' cue shows before the echo appears and becomes dangerous.")]
         [Min(0f)] public float echoCueDuration = 1.5f;
 
+        [Header("Echo collision")]
+        [Tooltip("How much the player and echo circles may overlap before it counts as a hit (world units). Makes grazes forgiving.")]
+        [Min(0f)] public float echoHitForgiveness = 0.08f;
+
+        [Header("Energy cells (player collects)")]
+        public int energyCellScore = 10;
+        [Min(0.05f)] public float energyCellRadius = 0.22f;
+        [Range(0, 10)] public int maxEnergyCells = 3;
+        [Tooltip("Seconds between energy cell spawns while below the maximum.")]
+        [Min(0.1f)] public float energyCellSpawnInterval = 1.5f;
+        [Min(0f)] public float cellMinDistanceFromPlayer = 1.8f;
+        [Min(0f)] public float cellMinDistanceFromEcho = 1.5f;
+
+        [Header("Resonance sparks (echo collects)")]
+        public int resonanceSparkScore = 25;
+        [Min(0.05f)] public float resonanceSparkRadius = 0.2f;
+        [Range(0, 5)] public int maxResonanceSparks = 2;
+        [Min(0.1f)] public float resonanceSparkSpawnInterval = 3f;
+        [Tooltip("A spark is placed on a path point the player left at least this many seconds ago.")]
+        [Min(0f)] public float sparkMinPathAge = 1f;
+        [Tooltip("The echo reaches a new spark no sooner than this many seconds after it appears.")]
+        [Min(0f)] public float sparkMinLeadTime = 1.5f;
+        [Min(0f)] public float sparkMinDistanceFromPlayer = 1.2f;
+        [Min(0f)] public float sparkMinDistanceFromEcho = 1.2f;
+
+        [Header("Pickup placement")]
+        [Tooltip("Extra gap between a pickup's edge and the arena wall.")]
+        [Min(0f)] public float pickupWallMargin = 0.35f;
+        [Min(0f)] public float minDistanceBetweenPickups = 1f;
+
         [Header("Palette")]
         public Color backgroundColor = new Color(0.027f, 0.035f, 0.075f, 1f);
         public Color arenaFloorColor = new Color(0.047f, 0.066f, 0.13f, 1f);
         public Color arenaBorderColor = new Color(0.18f, 0.9f, 0.84f, 0.75f);
         public Color playerColor = new Color(0.25f, 0.96f, 1f, 1f);
         public Color echoColor = new Color(0.72f, 0.3f, 1f, 0.6f);
+        public Color energyCellColor = new Color(1f, 0.82f, 0.3f, 1f);
+        public Color resonanceSparkColor = new Color(1f, 0.38f, 0.84f, 1f);
     }
 }

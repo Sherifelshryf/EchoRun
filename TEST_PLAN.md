@@ -16,6 +16,9 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | EditMode tests: `EchoRecorderTests` (10 cases) | Passed | 2026-10-19 | 10/10. Interpolation by timestamp (including uneven spacing), clamping at the ends, rejecting non-increasing or too-frequent samples, a bounded buffer over ~55 min that still covers the delay, playback error < 0.02 at 20/30/60/144 fps with ±30% jitter, and Clear() for a new run. Passed on the first run. |
 | PlayMode tests: `EchoPlaybackTests` (3, real 5 s delay) | Passed | 2026-10-19 | 3/3 on the first run. Phases Hidden → Incoming → Active exactly at the configured times; the echo retraces a path with turns, with max error **0.066** against a bound of 0.16 over 12,157 frames and no step faster than the player can move; restart clears history and the echo emerges at the new start. |
 | Layout previews: echo "incoming" cue and active echo | Passed | 2026-10-19 | `1200x1920_echo_incoming.png` (ring plus faint ghost) and `_echo_active.png`, inspected. The trail can't be captured in a single still frame. |
+| EditMode tests: `CollisionMathTests` (7) | Passed | 2026-10-19 | 7/7. Fast movement doesn't tunnel through a target; paths that cross at *different* times don't collide; forgiveness makes grazes safe. |
+| PlayMode tests: `PickupAndCollisionTests` (6) | Passed | 2026-10-19 | 6/6 on the first run (~44 s). See the individual tests below. |
+| Layout previews: pickups and game over | Passed | 2026-10-19 | `1200x1920_pickups.png` (cyan player, violet echo, gold hex cell, pink star spark: distinct shape and colour) and `_gameover.png`. The spark star was made chunkier after the first capture. |
 | PlayMode tests: `PlayerMovementTests` (5, virtual devices via `InputTestFixture`) | Passed | 2026-10-19 | 5/5. The first run failed because of a test bug (it pressed off-screen, where UI raycasts never hit); fixed by pressing inside the arena. |
 | Android build (.aab) | Not run | | Blocked: Android Build Support isn't installed. |
 
@@ -30,12 +33,12 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | Echo follows the previous path at the expected delay | Passed (automated) | 2026-10-19, `EchoRetracesThePlayerPathWithoutTeleporting` (max error 0.066 world units) |
 | Echo interpolation works at varying frame rates | Passed (automated) | 2026-10-19. EditMode test at 20/30/60/144 fps with jitter. PlayMode ran at the batch frame rate only. |
 | Echo history stays bounded during long runs | Passed (automated) | 2026-10-19. Fixed-capacity ring buffer: 302 samples for 5 s delay + 1 s buffer at 0.02 s. |
-| Energy pickup awards score exactly once | Not run | Phase 4 |
-| Resonance spark is collected by echo, not player | Not run | Phase 4 |
-| Resonance spark awards score exactly once | Not run | Phase 4 |
-| Player/echo collision ends the run exactly once | Not run | Phase 4. `GameManager.EndRun` is already single-shot (PlayMode test); the collision trigger doesn't exist yet. |
-| Game-over state stops movement, spawners, and score timers | Not run | Movement and timer stop at game over (automated, 2026-10-19). Spawners and score arrive in Phase 4. |
-| Restart resets player, echo, history, pickups, timers, score, and collision state | Not run | Player, echo, history, timer and score reset are covered by automated tests (2026-10-19). Pickups and collision arrive in Phase 4. |
+| Energy pickup awards score exactly once | Passed (automated) | 2026-10-19, `EnergyCellPaysOnceToThePlayer` |
+| Resonance spark is collected by echo, not player | Passed (automated) | 2026-10-19, `PlayerCannotCollectResonanceSparks` and `EchoCollectsSparksOnceButNeverEnergyCells` (the echo also never collects cells) |
+| Resonance spark awards score exactly once | Passed (automated) | 2026-10-19. Score always equals exactly one payout per Collected event. |
+| Player/echo collision ends the run exactly once | Passed (automated) | 2026-10-19, `EchoCollisionEndsTheRunExactlyOnceAndFreezesIt`. One state change; no hit while the echo is only incoming; the hit lands within 0.1 s of the echo appearing. |
+| Game-over state stops movement, spawners, and score timers | Passed (automated) | 2026-10-19. The timer, score, spawner and echo are all frozen after game over; movement was checked in Phase 2. |
+| Restart resets player, echo, history, pickups, timers, score, and collision state | Passed (automated) | 2026-10-19, `RestartAndMenuResetEverythingRepeatedly`: three deaths, two restarts via the Restart button, then Menu. No carried-over pickups, history or score. |
 | Best score persists across app restart | Not run | Phase 5 |
 | Settings persist correctly | Not run | Phase 5 |
 | Missing or disabled ad SDK does not break gameplay | Not run | Phase 7 |

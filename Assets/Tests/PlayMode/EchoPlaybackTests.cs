@@ -29,6 +29,17 @@ namespace EchoRun.Tests
             game = Object.FindAnyObjectByType<GameManager>();
             cam = Camera.main;
             Assert.IsTrue(game != null && game.enabled);
+
+            // These tests check playback only; collisions are covered by EchoCollisionTests.
+            game.EchoCollisionEnabled = false;
+        }
+
+        private static void FailIfTimedOut(float startRealtime, float limitSeconds)
+        {
+            if (Time.realtimeSinceStartup - startRealtime > limitSeconds)
+            {
+                Assert.Fail($"Timed out after {limitSeconds} s");
+            }
         }
 
         private void PointAt(Vector2 world)
@@ -71,8 +82,10 @@ namespace EchoRun.Tests
             Assert.AreEqual(EchoPhase.Hidden, game.Echo.Phase, "hidden in the menu");
 
             game.StartRun();
+            float started = Time.realtimeSinceStartup;
             while (game.ElapsedTime < delay + 0.2f)
             {
+                FailIfTimedOut(started, delay + 10f);
                 yield return null;
                 float t = game.ElapsedTime;
                 EchoPhase expected = t >= delay ? EchoPhase.Active : t >= cueStart ? EchoPhase.Incoming : EchoPhase.Hidden;
@@ -104,8 +117,10 @@ namespace EchoRun.Tests
             Vector2 previousEcho = default;
             bool hadPrevious = false;
 
+            float started = Time.realtimeSinceStartup;
             while (game.ElapsedTime < delay + 4f)
             {
+                FailIfTimedOut(started, delay + 15f);
                 // Change direction every second so the path has corners.
                 PointAt(waypoints[Mathf.FloorToInt(game.ElapsedTime) % waypoints.Length]);
                 yield return null;
@@ -152,8 +167,10 @@ namespace EchoRun.Tests
             game.StartRun();
             PointAt(new Vector2(b.center.x, b.yMax - 1f));
             Press(mouse.leftButton);
+            float started = Time.realtimeSinceStartup;
             while (game.ElapsedTime < delay + 0.5f)
             {
+                FailIfTimedOut(started, delay + 10f);
                 yield return null;
             }
 
@@ -167,8 +184,10 @@ namespace EchoRun.Tests
             Assert.AreEqual(EchoPhase.Hidden, game.Echo.Phase, "echo hidden after restart");
             Assert.AreEqual(1, game.EchoHistory.Count, "history cleared except the new start sample");
 
+            started = Time.realtimeSinceStartup;
             while (game.Echo.Phase != EchoPhase.Active)
             {
+                FailIfTimedOut(started, delay + 10f);
                 yield return null;
             }
 

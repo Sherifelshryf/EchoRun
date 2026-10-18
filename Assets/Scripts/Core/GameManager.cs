@@ -22,6 +22,10 @@ namespace EchoRun
         [SerializeField] private HUDController hud;
         [SerializeField] private PlayerController player;
         [SerializeField] private EchoPlayback echo;
+        [SerializeField] private CollectibleSpawner collectibles;
+
+        [Tooltip("Debug/testing aid: when off, touching the echo doesn't end the run.")]
+        [SerializeField] private bool echoCollisionEnabled = true;
 
         [Tooltip("Where the player starts each run, as a fraction of arena height measured from the bottom edge.")]
         [Range(0f, 1f)] [SerializeField] private float playerStartHeight = 0.3f;
@@ -34,12 +38,21 @@ namespace EchoRun
         public PlayerController Player => player;
         public EchoPlayback Echo => echo;
         public EchoRecorder EchoHistory { get; private set; }
+        public CollectibleSpawner Collectibles => collectibles;
+
+        public bool EchoCollisionEnabled
+        {
+            get => echoCollisionEnabled;
+            set => echoCollisionEnabled = value;
+        }
+
+        private int runCount;
 
         public event Action<RunState> StateChanged;
 
         private void Awake()
         {
-            if (config == null || arena == null || gameCamera == null || hud == null || player == null || echo == null)
+            if (config == null || arena == null || gameCamera == null || hud == null || player == null || echo == null || collectibles == null)
             {
                 Debug.LogError("[GameManager] Missing scene references. Rebuild the scene via Echo Run > Rebuild Game Scene.", this);
                 enabled = false;
@@ -55,17 +68,24 @@ namespace EchoRun
                 EchoRecorder.CapacityFor(config.echoDelay, config.echoHistoryBufferSeconds, config.echoSampleInterval),
                 config.echoSampleInterval);
             echo.Initialize(config, EchoHistory);
+            collectibles.Initialize(config, arena, EchoHistory, player, echo);
+            collectibles.Collected += OnCollected;
 
             ResetRun();
             hud.Initialize(this);
             SetState(RunState.Menu);
         }
 
-        // Fixed per-frame order: move the player, advance the clock, record where the player is
-        // at that time, then place the echo. Each sample's timestamp matches its position exactly.
+        // Fixed per-frame order: move the player, advance the clock, record where the player is at that
+        // time, place the echo, check player/echo collision, then pickups. Each sample's timestamp matches
+        // its position, and collisions are swept over the frame's movement so nothing tunnels.
         private void Update()
         {
             float deltaTime = Time.deltaTime;
+            Vector2 playerFrom = player.Position;
+            Vector2 echoFrom = echo.Position;
+            bool echoWasActive = echo.IsDangerous;
+
             player.Tick(deltaTime);
             if (State != RunState.Playing)
             {
@@ -75,6 +95,31 @@ namespace EchoRun
             ElapsedTime += deltaTime;
             EchoHistory.Record(ElapsedTime, player.Position);
             echo.Tick(ElapsedTime);
+
+            // An echo that only just became active has no meaningful previous position to sweep from.
+            if (!echoWasActive)
+            {
+                echoFrom = echo.Position;
+            }
+
+            if (echoCollisionEnabled && echo.IsDangerous && CollisionMath.MovingWithin(playerFrom, player.Position, echoFrom, echo.Position, EchoHitDistance))
+            {
+                EndRun();
+                return;
+            }
+
+            collectibles.Tick(ElapsedTime, playerFrom, echoFrom);
+        }
+
+        /// <summary>Centre distance below which the player and echo collide (both share the player's radius).</summary>
+        public float EchoHitDistance => Mathf.Max(0.01f, 2f * config.playerRadius - config.echoHitForgiveness);
+
+        private void OnCollected(Collectible collectible, bool byEcho)
+        {
+            if (State == RunState.Playing)
+            {
+                Score += collectibles.ScoreFor(collectible.Type);
+            }
         }
 
         public void StartRun()
@@ -114,6 +159,8 @@ namespace EchoRun
             player.ResetTo(new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
             EchoHistory.Clear();
             echo.ResetEcho();
+            runCount++;
+            collectibles.ResetSpawner(unchecked(Environment.TickCount + runCount * 7919));
         }
 
         private void SetState(RunState next)

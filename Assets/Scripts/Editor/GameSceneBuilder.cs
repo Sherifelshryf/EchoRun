@@ -29,6 +29,7 @@ namespace EchoRun.EditorTools
         // Sprite sorting orders; higher draws on top.
         private const int FloorOrder = -10;
         private const int BorderOrder = -5;
+        private const int PickupOrder = 0;
         private const int EchoOrder = 5;
         private const int PlayerOrder = 10;
 
@@ -42,6 +43,8 @@ namespace EchoRun.EditorTools
             public Sprite Orb;
             public Sprite Glow;
             public Sprite Ring;
+            public Sprite Hex;
+            public Sprite Star;
         }
 
         [MenuItem("Echo Run/Rebuild Game Scene")]
@@ -90,6 +93,10 @@ namespace EchoRun.EditorTools
             GameObject playerPrefab = SavePrefab(playerSource);
             // The echo replays the player's path, so it shares the player's size.
             GameObject echoPrefab = SavePrefab(CreateEcho(config, orbDiameter, sprites, material));
+            GameObject cellPrefab = SavePrefab(CreatePickup("EnergyCell", CollectibleType.EnergyCell, sprites.Hex,
+                config.energyCellColor, config.energyCellRadius * 2.2f, sprites, material));
+            GameObject sparkPrefab = SavePrefab(CreatePickup("ResonanceSpark", CollectibleType.ResonanceSpark, sprites.Star,
+                config.resonanceSparkColor, config.resonanceSparkRadius * 2.8f, sprites, material));
 
             Camera cam = CreateCamera(config);
             Arena arena = CreateArena(config, sprites, material);
@@ -105,6 +112,11 @@ namespace EchoRun.EditorTools
             var echo = (GameObject)PrefabUtility.InstantiatePrefab(echoPrefab, scene);
             echo.transform.position = new Vector3(bounds.width * 0.2f, bounds.height * 0.1f, 0f);
 
+            var collectibles = new GameObject("Collectibles").AddComponent<CollectibleSpawner>();
+            SetReferences(collectibles,
+                ("energyCellPrefab", cellPrefab.GetComponent<Collectible>()),
+                ("resonanceSparkPrefab", sparkPrefab.GetComponent<Collectible>()));
+
             HUDController hud = CreateUI(config);
             CreateEventSystem();
 
@@ -115,9 +127,11 @@ namespace EchoRun.EditorTools
                 ("arena", arena),
                 ("hud", hud),
                 ("player", player.GetComponent<PlayerController>()),
-                ("echo", echo.GetComponent<EchoPlayback>()));
+                ("echo", echo.GetComponent<EchoPlayback>()),
+                ("collectibles", collectibles));
 
             ValidateReferences(manager);
+            ValidateReferences(collectibles);
             ValidateReferences(echo.GetComponent<EchoPlayback>());
             ValidateReferences(arena);
             ValidateReferences(hud);
@@ -223,18 +237,35 @@ namespace EchoRun.EditorTools
         {
             return new SpriteSet
             {
-                Pixel = WriteSprite("Pixel", 4, 4f, d => 1f),
-                Orb = WriteSprite("Orb", 128, 128f, d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 1f, d))),
-                Glow = WriteSprite("Glow", 128, 128f, d => d >= 1f ? 0f : (1f - d) * (1f - d)),
-                Ring = WriteSprite("Ring", 128, 128f, d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(d - 0.86f) / 0.1f)),
+                Pixel = WriteSprite("Pixel", 4, 4f, (x, y) => 1f),
+                Orb = WriteSprite("Orb", 128, 128f, Radial(d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 1f, d)))),
+                Glow = WriteSprite("Glow", 128, 128f, Radial(d => d >= 1f ? 0f : (1f - d) * (1f - d))),
+                Ring = WriteSprite("Ring", 128, 128f, Radial(d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(d - 0.86f) / 0.1f))),
+                // Energy cell: hexagon. Resonance spark: four-point star. Different silhouettes, not just colours.
+                Hex = WriteSprite("Hex", 128, 128f, (x, y) =>
+                {
+                    float h = Mathf.Max(Mathf.Abs(x) * 0.8660254f + Mathf.Abs(y) * 0.5f, Mathf.Abs(y));
+                    return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.8f, 0.88f, h));
+                }),
+                Star = WriteSprite("Star", 128, 128f, (x, y) =>
+                {
+                    // Exponent < 1 gives concave sides; 0.75 keeps a solid, readable core.
+                    float s = Mathf.Pow(Mathf.Abs(x), 0.75f) + Mathf.Pow(Mathf.Abs(y), 0.75f);
+                    return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.88f, 1f, s));
+                }),
             };
         }
 
+        private static Func<float, float, float> Radial(Func<float, float> alphaAtDistance)
+        {
+            return (x, y) => alphaAtDistance(Mathf.Sqrt(x * x + y * y));
+        }
+
         /// <summary>
-        /// Writes a white sprite whose alpha is a function of normalised distance from the centre
-        /// (0 = centre, 1 = edge midpoint). Rewrites the file only when its bytes change.
+        /// Writes a white sprite whose alpha is a function of normalised coordinates (-1..1 on each axis,
+        /// 0 at the centre). Rewrites the file only when its bytes change.
         /// </summary>
-        private static Sprite WriteSprite(string name, int size, float pixelsPerUnit, Func<float, float> alphaAtDistance)
+        private static Sprite WriteSprite(string name, int size, float pixelsPerUnit, Func<float, float, float> alphaAt)
         {
             string assetPath = SpriteFolder + "/" + name + ".png";
             var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -246,7 +277,7 @@ namespace EchoRun.EditorTools
                 {
                     float dx = (x + 0.5f - half) / half;
                     float dy = (y + 0.5f - half) / half;
-                    float alpha = Mathf.Clamp01(alphaAtDistance(Mathf.Sqrt(dx * dx + dy * dy)));
+                    float alpha = Mathf.Clamp01(alphaAt(dx, dy));
                     pixels[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(alpha * 255f));
                 }
             }
@@ -373,6 +404,26 @@ namespace EchoRun.EditorTools
             return root;
         }
 
+        /// <summary>Pickup root (Collectible, unscaled) with a tinted shape and a soft glow behind it.</summary>
+        private static GameObject CreatePickup(string name, CollectibleType type, Sprite shape, Color color, float visualSize,
+            SpriteSet sprites, Material material)
+        {
+            var root = new GameObject(name);
+            var collectible = root.AddComponent<Collectible>();
+            var serialized = new SerializedObject(collectible);
+            serialized.FindProperty("type").enumValueIndex = (int)type;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+
+            SpriteRenderer body = CreateSprite("Body", root.transform, shape, material, color, PickupOrder);
+            body.transform.localScale = Vector3.one * visualSize;
+
+            Color glowColor = color;
+            glowColor.a *= 0.4f;
+            SpriteRenderer glow = CreateSprite("Glow", root.transform, sprites.Glow, material, glowColor, PickupOrder - 1);
+            glow.transform.localScale = Vector3.one * visualSize * 2.2f;
+            return root;
+        }
+
         private static Camera CreateCamera(GameConfig config)
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
@@ -468,13 +519,37 @@ namespace EchoRun.EditorTools
             Button play = CreateButton("PlayButton", menu, "PLAY", config.playerColor, config.backgroundColor);
             PlaceCentered((RectTransform)play.transform, new Vector2(0.5f, 0.36f), new Vector2(560f, 170f));
 
+            // Game over overlay (hidden until a run ends).
+            RectTransform gameOver = CreateRect("GameOverPanel", safeArea);
+            Stretch(gameOver);
+            var gameOverDim = gameOver.gameObject.AddComponent<Image>();
+            gameOverDim.color = new Color(0f, 0f, 0f, 0.55f);
+
+            Text gameOverTitle = CreateText("Title", gameOver, "RUN OVER", 120, TextAnchor.MiddleCenter,
+                config.resonanceSparkColor, FontStyle.Bold);
+            PlaceCentered(gameOverTitle.rectTransform, new Vector2(0.5f, 0.64f), new Vector2(1000f, 200f));
+
+            Text finalScore = CreateText("FinalScoreText", gameOver, "Score 0", 76, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            PlaceCentered(finalScore.rectTransform, new Vector2(0.5f, 0.54f), new Vector2(960f, 140f));
+
+            Button restart = CreateButton("RestartButton", gameOver, "RESTART", config.playerColor, config.backgroundColor);
+            PlaceCentered((RectTransform)restart.transform, new Vector2(0.5f, 0.4f), new Vector2(560f, 170f));
+
+            Button toMenu = CreateButton("MenuButton", gameOver, "MENU", new Color(0.16f, 0.2f, 0.32f, 1f), Color.white);
+            PlaceCentered((RectTransform)toMenu.transform, new Vector2(0.5f, 0.3f), new Vector2(400f, 130f));
+            gameOver.gameObject.SetActive(false);
+
             var controller = canvasGo.AddComponent<HUDController>();
             SetReferences(controller,
                 ("hudRoot", hud.gameObject),
                 ("scoreText", score),
                 ("timeText", time),
                 ("menuPanel", menu.gameObject),
-                ("playButton", play));
+                ("playButton", play),
+                ("gameOverPanel", gameOver.gameObject),
+                ("finalScoreText", finalScore),
+                ("restartButton", restart),
+                ("menuButton", toMenu));
             return controller;
         }
 
