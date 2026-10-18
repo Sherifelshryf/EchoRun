@@ -8,6 +8,7 @@ namespace EchoRun
     /// <summary>
     /// Drag-to-steer movement: while a press is held, the orb moves toward the pointer (touch or mouse),
     /// clamped to the arena. Presses that begin over UI never steer.
+    /// Ticked by GameManager every frame so movement, echo recording and playback run in a fixed order.
     /// </summary>
     public class PlayerController : MonoBehaviour
     {
@@ -57,13 +58,8 @@ namespace EchoRun
             transform.position = arena.Clamp(position, Radius);
         }
 
-        private void Update()
+        public void Tick(float deltaTime)
         {
-            if (config == null)
-            {
-                return;
-            }
-
             // Track press edges ourselves (even while disabled) so a press that was already held
             // when control became enabled - such as the tap on PLAY - never starts steering.
             Pointer pointer = Pointer.current;
@@ -89,7 +85,7 @@ namespace EchoRun
             }
 
             Vector2 target = gameCamera.ScreenToWorldPoint(screenPosition);
-            Vector2 next = MovementMath.Step(Position, target, config.playerMaxSpeed, config.playerFollowSharpness, Time.deltaTime);
+            Vector2 next = MovementMath.Step(Position, target, config.playerMaxSpeed, config.playerFollowSharpness, deltaTime);
             transform.position = arena.Clamp(next, Radius);
         }
 

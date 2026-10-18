@@ -22,6 +22,10 @@ MonoBehaviour:
   playerRadius: 0.275
   playerMaxSpeed: 14
   playerFollowSharpness: 18
+  echoDelay: 5
+  echoSampleInterval: 0.02
+  echoHistoryBufferSeconds: 1
+  echoCueDuration: 1.5
   backgroundColor: {r: 0.027, g: 0.035, b: 0.075, a: 1}
   arenaFloorColor: {r: 0.047, g: 0.066, b: 0.13, a: 1}
   arenaBorderColor: {r: 0.18, g: 0.9, b: 0.84, a: 0.75}

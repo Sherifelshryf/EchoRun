@@ -21,6 +21,7 @@ namespace EchoRun
         [SerializeField] private Arena arena;
         [SerializeField] private HUDController hud;
         [SerializeField] private PlayerController player;
+        [SerializeField] private EchoPlayback echo;
 
         [Tooltip("Where the player starts each run, as a fraction of arena height measured from the bottom edge.")]
         [Range(0f, 1f)] [SerializeField] private float playerStartHeight = 0.3f;
@@ -31,12 +32,14 @@ namespace EchoRun
         public GameConfig Config => config;
         public Arena Arena => arena;
         public PlayerController Player => player;
+        public EchoPlayback Echo => echo;
+        public EchoRecorder EchoHistory { get; private set; }
 
         public event Action<RunState> StateChanged;
 
         private void Awake()
         {
-            if (config == null || arena == null || gameCamera == null || hud == null || player == null)
+            if (config == null || arena == null || gameCamera == null || hud == null || player == null || echo == null)
             {
                 Debug.LogError("[GameManager] Missing scene references. Rebuild the scene via Echo Run > Rebuild Game Scene.", this);
                 enabled = false;
@@ -46,17 +49,32 @@ namespace EchoRun
             gameCamera.backgroundColor = config.backgroundColor;
             arena.Initialize(config, gameCamera);
             player.Initialize(config, arena, gameCamera);
+
+            // Changing echo timing in GameConfig takes effect on the next scene load.
+            EchoHistory = new EchoRecorder(
+                EchoRecorder.CapacityFor(config.echoDelay, config.echoHistoryBufferSeconds, config.echoSampleInterval),
+                config.echoSampleInterval);
+            echo.Initialize(config, EchoHistory);
+
             ResetRun();
             hud.Initialize(this);
             SetState(RunState.Menu);
         }
 
+        // Fixed per-frame order: move the player, advance the clock, record where the player is
+        // at that time, then place the echo. Each sample's timestamp matches its position exactly.
         private void Update()
         {
-            if (State == RunState.Playing)
+            float deltaTime = Time.deltaTime;
+            player.Tick(deltaTime);
+            if (State != RunState.Playing)
             {
-                ElapsedTime += Time.deltaTime;
+                return;
             }
+
+            ElapsedTime += deltaTime;
+            EchoHistory.Record(ElapsedTime, player.Position);
+            echo.Tick(ElapsedTime);
         }
 
         public void StartRun()
@@ -67,6 +85,7 @@ namespace EchoRun
             }
 
             ResetRun();
+            EchoHistory.Record(0f, player.Position);
             SetState(RunState.Playing);
         }
 
@@ -93,6 +112,8 @@ namespace EchoRun
             Score = 0;
             Rect b = arena.Bounds;
             player.ResetTo(new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
+            EchoHistory.Clear();
+            echo.ResetEcho();
         }
 
         private void SetState(RunState next)

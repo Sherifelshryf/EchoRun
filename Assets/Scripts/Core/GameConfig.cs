@@ -39,6 +39,19 @@ namespace EchoRun
         [Tooltip("How quickly the orb closes the gap to the finger when near it (per second). Higher feels snappier.")]
         [Min(0.1f)] public float playerFollowSharpness = 18f;
 
+        [Header("Echo")]
+        [Tooltip("Seconds between the player's movement and the echo replaying it.")]
+        [Min(0.5f)] public float echoDelay = 5f;
+
+        [Tooltip("Minimum seconds between recorded path samples. Playback interpolates between samples.")]
+        [Range(0.005f, 0.2f)] public float echoSampleInterval = 0.02f;
+
+        [Tooltip("History kept beyond the delay, in seconds, as a safety margin.")]
+        [Min(0f)] public float echoHistoryBufferSeconds = 1f;
+
+        [Tooltip("How long the 'echo incoming' cue shows before the echo appears and becomes dangerous.")]
+        [Min(0f)] public float echoCueDuration = 1.5f;
+
         [Header("Palette")]
         public Color backgroundColor = new Color(0.027f, 0.035f, 0.075f, 1f);
         public Color arenaFloorColor = new Color(0.047f, 0.066f, 0.13f, 1f);

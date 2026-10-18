@@ -13,6 +13,7 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 - Never hand-write `.meta` files or GUIDs, and never hand-edit `.unity`, `.prefab` or `ProjectSettings/*.asset` YAML. Unity generates and owns those files.
 - Keep the existing project settings. Change player settings only through `GameSceneBuilder`, and list every change in `BUILD_STATUS.md`.
 - Don't add packages or SDKs without checking compatibility and documenting why they're needed. Ads come in Phase 7, behind `IAdService`, with a no-op mode.
+- `GameManager.Update` owns the gameplay frame order: player tick → run clock → echo record → echo tick. Gameplay systems expose `Tick(...)` and get called from there; they don't use their own `Update`. All gameplay timing uses the run clock (`ElapsedTime`).
 - Keep one owner per responsibility (see brief §7). Don't call `FindObjectOfType` in update loops or allocate every frame.
 
 ## Layout

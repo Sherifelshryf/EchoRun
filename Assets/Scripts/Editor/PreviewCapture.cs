@@ -93,11 +93,29 @@ namespace EchoRun.EditorTools
                 Debug.Log($"[PreviewCapture] {res.x}x{res.y}: arena {layout.ArenaSize}, ortho {layout.OrthographicSize:0.###}");
             }
 
+            CaptureEchoStates(game, cam, config, Resolutions[Resolutions.Length - 1]);
             ShaderUtil.allowAsyncCompilation = previousAsync;
 
             // Discard the temporary changes.
             EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
             Debug.Log("[PreviewCapture] Wrote previews to " + Path.GetFullPath(OutputFolder));
+        }
+
+        /// <summary>Drives the echo with a synthetic path to show its "incoming" cue and active look (no trail: it needs frames).</summary>
+        private static void CaptureEchoStates(GameManager game, Camera cam, GameConfig config, Vector2Int res)
+        {
+            var history = new EchoRecorder(16, 0f);
+            history.Record(0f, new Vector2(1.5f, 1.5f));
+            history.Record(config.echoDelay + 10f, new Vector2(1.5f, 1.5f));
+            EchoPlayback echo = game.Echo;
+            echo.Initialize(config, history);
+
+            float cueDuration = Mathf.Min(config.echoCueDuration, config.echoDelay);
+            echo.Tick(config.echoDelay - cueDuration * 0.5f);
+            Render(cam, res.x, res.y, Path.Combine(OutputFolder, $"{res.x}x{res.y}_echo_incoming.png"));
+
+            echo.Tick(config.echoDelay + 0.5f);
+            Render(cam, res.x, res.y, Path.Combine(OutputFolder, $"{res.x}x{res.y}_echo_active.png"));
         }
 
         private static void Render(Camera cam, int width, int height, string path)

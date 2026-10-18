@@ -41,6 +41,7 @@ namespace EchoRun.EditorTools
             public Sprite Pixel;
             public Sprite Orb;
             public Sprite Glow;
+            public Sprite Ring;
         }
 
         [MenuItem("Echo Run/Rebuild Game Scene")]
@@ -88,7 +89,7 @@ namespace EchoRun.EditorTools
             playerSource.AddComponent<PlayerController>();
             GameObject playerPrefab = SavePrefab(playerSource);
             // The echo replays the player's path, so it shares the player's size.
-            GameObject echoPrefab = SavePrefab(CreateOrb("Echo", config.echoColor, EchoOrder, orbDiameter, 0.5f, sprites, material));
+            GameObject echoPrefab = SavePrefab(CreateEcho(config, orbDiameter, sprites, material));
 
             Camera cam = CreateCamera(config);
             Arena arena = CreateArena(config, sprites, material);
@@ -113,9 +114,11 @@ namespace EchoRun.EditorTools
                 ("gameCamera", cam),
                 ("arena", arena),
                 ("hud", hud),
-                ("player", player.GetComponent<PlayerController>()));
+                ("player", player.GetComponent<PlayerController>()),
+                ("echo", echo.GetComponent<EchoPlayback>()));
 
             ValidateReferences(manager);
+            ValidateReferences(echo.GetComponent<EchoPlayback>());
             ValidateReferences(arena);
             ValidateReferences(hud);
 
@@ -223,6 +226,7 @@ namespace EchoRun.EditorTools
                 Pixel = WriteSprite("Pixel", 4, 4f, d => 1f),
                 Orb = WriteSprite("Orb", 128, 128f, d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.84f, 1f, d))),
                 Glow = WriteSprite("Glow", 128, 128f, d => d >= 1f ? 0f : (1f - d) * (1f - d)),
+                Ring = WriteSprite("Ring", 128, 128f, d => 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(d - 0.86f) / 0.1f)),
             };
         }
 
@@ -331,6 +335,41 @@ namespace EchoRun.EditorTools
             SpriteRenderer glow = CreateSprite("Glow", root.transform, sprites.Glow, material, glowColor, order - 1);
             glow.transform.localScale = Vector3.one * diameter * 2.6f;
 
+            return root;
+        }
+
+        private static GameObject CreateEcho(GameConfig config, float diameter, SpriteSet sprites, Material material)
+        {
+            GameObject root = CreateOrb("Echo", config.echoColor, EchoOrder, diameter, 0.5f, sprites, material);
+
+            // "Incoming" cue: a ring that closes in on the emergence point. Hidden until needed.
+            SpriteRenderer cue = CreateSprite("Cue", root.transform, sprites.Ring, material, config.echoColor, EchoOrder + 1);
+            cue.transform.localScale = Vector3.one * diameter * 1.6f;
+            cue.enabled = false;
+
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = material;
+            trail.time = 0.35f;
+            trail.minVertexDistance = 0.04f;
+            trail.widthMultiplier = diameter * 0.7f;
+            trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            trail.numCapVertices = 4;
+            trail.sortingOrder = EchoOrder - 2;
+            trail.emitting = false;
+            Color head = config.echoColor;
+            head.a *= 0.45f;
+            var gradient = new Gradient();
+            gradient.SetKeys(
+                new[] { new GradientColorKey(head, 0f), new GradientColorKey(head, 1f) },
+                new[] { new GradientAlphaKey(head.a, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = gradient;
+
+            var playback = root.AddComponent<EchoPlayback>();
+            SetReferences(playback,
+                ("body", root.transform.Find("Body").GetComponent<SpriteRenderer>()),
+                ("glow", root.transform.Find("Glow").GetComponent<SpriteRenderer>()),
+                ("cue", cue),
+                ("trail", trail));
             return root;
         }
 
