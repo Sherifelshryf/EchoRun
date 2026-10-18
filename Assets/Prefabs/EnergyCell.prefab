@@ -27,10 +27,10 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1.0648, y: 1.0648, z: 1.0648}
+  m_LocalScale: {x: 2.2, y: 2.2, z: 2.2}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 3154348933990319701}
+  m_Father: {fileID: 5112988785212771811}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &5417695758889431003
 SpriteRenderer:
@@ -122,7 +122,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 5112988785212771811}
-  - {fileID: 621992231585100528}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1141078048046572001
@@ -138,6 +137,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: EchoRun::EchoRun.Collectible
   type: 0
+  body: {fileID: 5112988785212771811}
+  spinDegreesPerSecond: 45
+  pulseAmount: 0.06
+  pulseRate: 1.2
+  appearDuration: 0.25
 --- !u!1 &8821576692693871349
 GameObject:
   m_ObjectHideFlags: 0
@@ -167,7 +171,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 0.484, y: 0.484, z: 0.484}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 621992231585100528}
   m_Father: {fileID: 3154348933990319701}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!212 &5012894874489544337

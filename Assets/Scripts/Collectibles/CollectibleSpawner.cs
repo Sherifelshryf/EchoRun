@@ -126,6 +126,20 @@ namespace EchoRun
             {
                 nextSparkTime = runTime + config.resonanceSparkSpawnInterval;
             }
+
+            Animate(cells, runTime);
+            Animate(sparks, runTime);
+        }
+
+        private static void Animate(Collectible[] pool, float runTime)
+        {
+            foreach (Collectible c in pool)
+            {
+                if (c.IsActive)
+                {
+                    c.Animate(runTime);
+                }
+            }
         }
 
         /// <summary>Places a pickup at an exact position without validation. Used by spawning and by tests.</summary>

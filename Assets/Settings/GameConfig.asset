@@ -23,9 +23,22 @@ MonoBehaviour:
   playerMaxSpeed: 14
   playerFollowSharpness: 18
   echoDelay: 5
-  echoSampleInterval: 0.02
+  echoSampleInterval: 0.01
   echoHistoryBufferSeconds: 1
   echoCueDuration: 1.5
+  difficulties:
+  - name: EASY
+    routeVisibleSeconds: 5
+    description: Your whole route is shown
+  - name: NORMAL
+    routeVisibleSeconds: 2.5
+    description: Route shown 2.5 s ahead of the echo
+  - name: HARD
+    routeVisibleSeconds: 1
+    description: Route shown 1 s ahead of the echo
+  routeWidth: 0.32
+  routeAlpha: 0.7
+  routeFadeSeconds: 0.7
   echoHitForgiveness: 0.08
   energyCellScore: 10
   energyCellRadius: 0.22

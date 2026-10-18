@@ -2,7 +2,7 @@
 
 A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing orb to collect energy. Five seconds later, your past movement replays as a physical **echo**. The echo can collect purple Resonance sparks for you, but touching it ends the run.
 
-> Status: **Phases 1–4 are complete**: a full run works (move, collect, the echo replays, a collision ends the run, restart). Tutorial, settings, saving, audio, effects and ads don't exist yet. See `BUILD_STATUS.md`.
+> Status: **Phases 1–4 plus a readability pass are complete**: a full, readable run works (move, collect, the echo replays your visible route, a collision ends the run, restart), with three difficulties. Tutorial, settings, saving, audio and ads don't exist yet. See `BUILD_STATUS.md`.
 
 ## Requirements
 - Unity **6000.4.2f1** (Unity 6.4) via Unity Hub.
@@ -30,6 +30,8 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 | Player input and movement | `PlayerController` + `MovementMath` | Polls `Pointer.current` (mouse or primary touch). No physics yet. |
 | Echo history | `EchoRecorder` | Plain C# ring buffer of (run time, position). See below. |
 | Echo | `EchoPlayback` | On the Echo prefab. Phases: Hidden → Incoming (cue) → Active (dangerous). |
+| Echo route line | `EchoRoute` | Mesh strip of the not-yet-replayed path; its visible length depends on difficulty. |
+| Feedback | `FeedbackController` | Bursts, score popups, spark ripples and the death flash. Cosmetic only, on unscaled time. |
 | Pickups | `Collectible`, `CollectibleSpawner` | Pooled. The spawner decides placement, who can collect, and value. |
 | Collision | `CollisionMath` (called by `GameManager`) | Swept circle tests. No physics engine. |
 | UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference. |
@@ -56,6 +58,17 @@ Future systems are planned in brief §7: echo recording and playback (timestampe
 - **Why no Physics2D:** collisions are swept geometry tests run by `GameManager` at a fixed point in the frame. That makes them deterministic and testable, independent of the physics clock and immune to fast-movement tunnelling. There are no Rigidbody2D, Collider2D or layer-matrix settings to maintain. `GameManager.EchoCollisionEnabled` (Inspector: "echo Collision Enabled") can switch collisions off to observe the echo while playtesting.
 - **Game over** freezes the run (timer, score, echo, spawner) and shows RUN OVER with the score, RESTART and MENU. Restart clears the pickups, history and echo.
 
+## Difficulty and the route line
+The part of your recorded path the echo hasn't replayed yet is drawn as a glowing line: violet where the echo is, cyan where you are. The echo erases it as it goes. Difficulty sets how much of it you see:
+
+| Difficulty | Route shown |
+|---|---|
+| EASY | The whole route (from the echo to you) |
+| NORMAL | 2.5 s ahead of the echo, fading out |
+| HARD | 1 s ahead of the echo, fading out |
+
+Choose on the main menu; the choice applies from the next run. Presets are in `GameConfig.difficulties` (name, `routeVisibleSeconds`, menu hint). The echo, pickups and walls are always fully visible.
+
 ## Ads
 Not implemented yet (Phase 7). The game will compile and run with ads disabled.
 
@@ -66,6 +79,7 @@ Not possible yet: Android Build Support is missing. Instructions come in Phase 8
 - `python Tools/compile_check.py` compiles the scripts against Unity's reference DLLs with the .NET SDK. It works while the Editor is open. It isn't a replacement for a Unity compile.
 - Batch-mode scene build (Editor closed):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -executeMethod EchoRun.EditorTools.GameSceneBuilder.BuildFromCommandLine -logFile Logs/batch_build.log -quit`
+- Scripted-run screenshots: the PlayMode suite's `RunCaptureTests` saves 10 real gameplay frames to `Logs/Previews/Run/`.
 - Batch-mode layout previews (Editor closed; graphics needed, so no `-nographics`):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -projectPath . -executeMethod EchoRun.EditorTools.PreviewCapture.CaptureFromCommandLine -logFile Logs/batch_preview.log -quit`
 

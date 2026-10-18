@@ -1,7 +1,32 @@
+using System;
 using UnityEngine;
 
 namespace EchoRun
 {
+    /// <summary>A difficulty preset. Difficulty only changes how much of the echo's upcoming route is drawn.</summary>
+    [Serializable]
+    public class DifficultySetting
+    {
+        public string name = "EASY";
+
+        [Tooltip("Seconds of the echo's upcoming route drawn ahead of it. At or above echoDelay the whole route is shown.")]
+        [Min(0f)] public float routeVisibleSeconds = 5f;
+
+        [Tooltip("One-line explanation shown on the menu.")]
+        public string description = "";
+
+        public DifficultySetting()
+        {
+        }
+
+        public DifficultySetting(string name, float routeVisibleSeconds, string description)
+        {
+            this.name = name;
+            this.routeVisibleSeconds = routeVisibleSeconds;
+            this.description = description;
+        }
+    }
+
     /// <summary>
     /// Single home for gameplay tuning values. Lives at Assets/Settings/GameConfig.asset.
     /// The scene builder creates this asset once and never overwrites it, so tune here.
@@ -43,14 +68,29 @@ namespace EchoRun
         [Tooltip("Seconds between the player's movement and the echo replaying it.")]
         [Min(0.5f)] public float echoDelay = 5f;
 
-        [Tooltip("Minimum seconds between recorded path samples. Playback interpolates between samples.")]
-        [Range(0.005f, 0.2f)] public float echoSampleInterval = 0.02f;
+        [Tooltip("Minimum seconds between recorded path samples. Keep below one frame (1/60 s) so phones record every frame; playback interpolates between samples.")]
+        [Range(0.005f, 0.2f)] public float echoSampleInterval = 0.01f;
 
         [Tooltip("History kept beyond the delay, in seconds, as a safety margin.")]
         [Min(0f)] public float echoHistoryBufferSeconds = 1f;
 
         [Tooltip("How long the 'echo incoming' cue shows before the echo appears and becomes dangerous.")]
         [Min(0f)] public float echoCueDuration = 1.5f;
+
+        [Header("Difficulty")]
+        [Tooltip("Ordered easiest first. The menu shows one button per entry.")]
+        public DifficultySetting[] difficulties =
+        {
+            new DifficultySetting("EASY", 5f, "Your whole route is shown"),
+            new DifficultySetting("NORMAL", 2.5f, "Route shown 2.5 s ahead of the echo"),
+            new DifficultySetting("HARD", 1f, "Route shown 1 s ahead of the echo"),
+        };
+
+        [Header("Echo route line")]
+        [Min(0.01f)] public float routeWidth = 0.32f;
+        [Range(0f, 1f)] public float routeAlpha = 0.7f;
+        [Tooltip("On harder difficulties the route fades out over this many seconds instead of ending abruptly.")]
+        [Min(0.01f)] public float routeFadeSeconds = 0.7f;
 
         [Header("Echo collision")]
         [Tooltip("How much the player and echo circles may overlap before it counts as a hit (world units). Makes grazes forgiving.")]
@@ -90,5 +130,15 @@ namespace EchoRun
         public Color echoColor = new Color(0.72f, 0.3f, 1f, 0.6f);
         public Color energyCellColor = new Color(1f, 0.82f, 0.3f, 1f);
         public Color resonanceSparkColor = new Color(1f, 0.38f, 0.84f, 1f);
+
+        public DifficultySetting GetDifficulty(int index)
+        {
+            if (difficulties == null || difficulties.Length == 0)
+            {
+                return new DifficultySetting("EASY", echoDelay, "");
+            }
+
+            return difficulties[Mathf.Clamp(index, 0, difficulties.Length - 1)];
+        }
     }
 }

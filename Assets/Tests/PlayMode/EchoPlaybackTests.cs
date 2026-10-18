@@ -12,7 +12,7 @@ namespace EchoRun.Tests
     /// Runs the real scene with the configured 5 s delay, steering the player with a virtual mouse,
     /// and checks the echo against the player's own positions logged by the test.
     /// </summary>
-    public class EchoPlaybackTests : InputTestFixture
+    public class EchoPlaybackTests : GameInputTestFixture
     {
         private GameManager game;
         private Camera cam;

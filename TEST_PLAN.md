@@ -19,6 +19,10 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | EditMode tests: `CollisionMathTests` (7) | Passed | 2026-10-19 | 7/7. Fast movement doesn't tunnel through a target; paths that cross at *different* times don't collide; forgiveness makes grazes safe. |
 | PlayMode tests: `PickupAndCollisionTests` (6) | Passed | 2026-10-19 | 6/6 on the first run (~44 s). See the individual tests below. |
 | Layout previews: pickups and game over | Passed | 2026-10-19 | `1200x1920_pickups.png` (cyan player, violet echo, gold hex cell, pink star spark: distinct shape and colour) and `_gameover.png`. The spark star was made chunkier after the first capture. |
+| EditMode tests: `EchoRouteTests` (6) | Passed | 2026-10-19 | Route window for Easy, Normal and Hard, before and after the echo appears, and never before the oldest sample. |
+| PlayMode tests: `ReadabilityTests` (5) | Passed | 2026-10-19 | The Easy route runs from the echo to the player and the echo eats it; Hard shows exactly 1 s ahead and hides the part near the player; difficulty can't change mid-run; menu buttons select and persist; countdown 3→1, "AVOID YOUR ECHO" and the echo label appear and disappear on time; "+10" and "ECHO +25" popups appear. |
+| PlayMode: `RunCaptureTests` (scripted run → 10 screenshots) | Passed | 2026-10-19 | `Logs/Previews/Run/*.png`, reviewed by eye. This is a capture tool, not an assertion test. |
+| Test stability: input tests at 60 fps (`GameInputTestFixture`) | Passed | 2026-10-19 | The movement suite passed 5/5 isolated runs and the full PlayMode suite 3/3 runs after the fix. Before it, one test failed in about half the runs because of the uncapped batch frame rate (see `BUILD_STATUS.md`). |
 | PlayMode tests: `PlayerMovementTests` (5, virtual devices via `InputTestFixture`) | Passed | 2026-10-19 | 5/5. The first run failed because of a test bug (it pressed off-screen, where UI raycasts never hit); fixed by pressing inside the arena. |
 | Android build (.aab) | Not run | | Blocked: Android Build Support isn't installed. |
 
@@ -31,7 +35,7 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | UI taps do not unexpectedly steer the player | Passed (automated) | 2026-10-19. A press that begins over a raycast-target UI element never steers, even after the UI disappears. A finger still held from the PLAY tap doesn't steer until it is pressed again. |
 | Echo activates only after the configured delay | Passed (automated) | 2026-10-19, `EchoPhasesFollowTheConfiguredDelay` |
 | Echo follows the previous path at the expected delay | Passed (automated) | 2026-10-19, `EchoRetracesThePlayerPathWithoutTeleporting` (max error 0.066 world units) |
-| Echo interpolation works at varying frame rates | Passed (automated) | 2026-10-19. EditMode test at 20/30/60/144 fps with jitter. PlayMode ran at the batch frame rate only. |
+| Echo interpolation works at varying frame rates | Passed (automated) | 2026-10-19. EditMode test at 20/30/60/144 fps with jitter. PlayMode at 60 fps: exact (drift 0.0000) after the sampling interval was lowered to 10 ms. |
 | Echo history stays bounded during long runs | Passed (automated) | 2026-10-19. Fixed-capacity ring buffer: 302 samples for 5 s delay + 1 s buffer at 0.02 s. |
 | Energy pickup awards score exactly once | Passed (automated) | 2026-10-19, `EnergyCellPaysOnceToThePlayer` |
 | Resonance spark is collected by echo, not player | Passed (automated) | 2026-10-19, `PlayerCannotCollectResonanceSparks` and `EchoCollectsSparksOnceButNeverEnergyCells` (the echo also never collects cells) |
@@ -56,4 +60,9 @@ Ask 5–10 people who haven't seen the design, and record their answers without 
 5. Did you want to play another run? Why or why not?
 6. What felt unfair or confusing?
 
-No playtests yet.
+### Playtest 1: developer, Unity Editor, 2026-10-19 (after Phase 4)
+- Couldn't tell what the echo was from the game itself, and only understood it from knowing the design.
+- Sparks looked like random points.
+- "No graphics."
+- Did change their route because of the echo, but because of prior knowledge, not anything on screen.
+- **Result:** fails the §10 target "most testers can explain the echo after one run". **Action:** the readability pass (route line with difficulty-based visibility, echo cues, feedback, visual baseline). It needs a second playtest, ideally with someone who hasn't seen the design.

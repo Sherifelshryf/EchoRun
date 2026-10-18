@@ -9,7 +9,7 @@ using UnityEngine.UI;
 namespace EchoRun.Tests
 {
     /// <summary>Drives the real input path with virtual devices from the Input System test fixture.</summary>
-    public class PlayerMovementTests : InputTestFixture
+    public class PlayerMovementTests : GameInputTestFixture
     {
         private const float Tolerance = 0.05f;
 
@@ -67,7 +67,7 @@ namespace EchoRun.Tests
             // Releasing stops movement.
             Move(mouse.position, ScreenPointFor(Vector2.zero));
             Release(mouse.leftButton);
-            yield return null;
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release to be observed");
             Vector2 released = game.Player.Position;
             yield return new WaitForSeconds(0.25f);
             Assert.AreEqual(released, game.Player.Position);
@@ -131,10 +131,21 @@ namespace EchoRun.Tests
 
             // A fresh press away from UI steers again (shows the test above isn't vacuous).
             Release(mouse.leftButton);
-            yield return null;
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release to be observed");
             Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "new press to start steering");
             yield return new WaitForSeconds(0.3f);
             Assert.AreNotEqual(start, game.Player.Position);
+        }
+
+        private static IEnumerator WaitUntilOrFail(System.Func<bool> condition, float timeoutSeconds, string what)
+        {
+            float start = Time.realtimeSinceStartup;
+            while (!condition())
+            {
+                Assert.Less(Time.realtimeSinceStartup - start, timeoutSeconds, "timed out waiting for " + what);
+                yield return null;
+            }
         }
 
         [UnityTest]
@@ -154,9 +165,13 @@ namespace EchoRun.Tests
             yield return new WaitForSeconds(0.3f);
             Assert.AreEqual(start, game.Player.Position);
 
+            // Lift the finger and wait until the game has observed it before pressing again. In PlayMode tests
+            // the fixture only queues device events, so how many frames that takes isn't fixed. (A real release
+            // and re-press inside one frame is indistinguishable from a continuous hold.)
             Release(mouse.leftButton);
-            yield return null;
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release to be observed");
             Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "new press to start steering");
             yield return new WaitForSeconds(0.3f);
             Assert.AreNotEqual(start, game.Player.Position);
         }

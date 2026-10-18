@@ -12,7 +12,7 @@ using Object = UnityEngine.Object;
 namespace EchoRun.Tests
 {
     /// <summary>Phase 4: pickups, echo collision, game over and restart, in the real scene.</summary>
-    public class PickupAndCollisionTests : InputTestFixture
+    public class PickupAndCollisionTests : GameInputTestFixture
     {
         private GameManager game;
         private Camera cam;
@@ -303,7 +303,8 @@ namespace EchoRun.Tests
             Assert.AreEqual(1, stateChanges, "exactly one state change (Playing -> GameOver)");
             Assert.GreaterOrEqual(game.ElapsedTime, delay, "no collision while the echo is only incoming");
             Assert.Less(game.ElapsedTime, delay + 0.1f);
-            Assert.IsNotNull(GameObject.Find("GameOverPanel"), "game over panel shown");
+            Assert.IsNull(GameObject.Find("GameOverPanel"), "panel waits a moment so the impact is visible");
+            yield return WaitUntilOrFail(() => GameObject.Find("GameOverPanel") != null, 3f, "game over panel");
 
             float time = game.ElapsedTime;
             int score = game.Score;
@@ -327,7 +328,7 @@ namespace EchoRun.Tests
 
             for (int run = 0; run < 2; run++)
             {
-                yield return WaitUntilOrFail(() => game.State == RunState.GameOver, delay + 10f, "game over");
+                yield return WaitUntilOrFail(() => GameObject.Find("RestartButton") != null, delay + 10f, "game over panel");
 
                 Button restart = GameObject.Find("RestartButton").GetComponent<Button>();
                 restart.onClick.Invoke();
@@ -341,7 +342,7 @@ namespace EchoRun.Tests
                 yield return null;
             }
 
-            yield return WaitUntilOrFail(() => game.State == RunState.GameOver, delay + 10f, "game over");
+            yield return WaitUntilOrFail(() => GameObject.Find("MenuButton") != null, delay + 10f, "game over panel");
             GameObject.Find("MenuButton").GetComponent<Button>().onClick.Invoke();
             Assert.AreEqual(RunState.Menu, game.State);
             Assert.AreEqual(0, ActivePickups());

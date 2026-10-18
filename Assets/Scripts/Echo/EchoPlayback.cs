@@ -16,14 +16,15 @@ namespace EchoRun
 
     /// <summary>
     /// The echo: replays the player's recorded path <see cref="GameConfig.echoDelay"/> seconds late,
-    /// after a short "incoming" cue. Driven explicitly by GameManager via <see cref="Tick"/>.
+    /// after a short "incoming" cue. Looks like a ghost of the player: a hollow shell with a flickering core.
+    /// Driven explicitly by GameManager via <see cref="Tick"/>.
     /// </summary>
     public class EchoPlayback : MonoBehaviour
     {
         [SerializeField] private SpriteRenderer body;
+        [SerializeField] private SpriteRenderer shell;
         [SerializeField] private SpriteRenderer glow;
         [SerializeField] private SpriteRenderer cue;
-        [SerializeField] private TrailRenderer trail;
 
         [Tooltip("Cue ring scale (relative to its rest size) at the start of the cue; it shrinks to 1.")]
         [SerializeField] private float cueStartScale = 3f;
@@ -31,10 +32,13 @@ namespace EchoRun
         [Tooltip("Pulses per second of the incoming cue.")]
         [SerializeField] private float cuePulseRate = 3f;
 
+        [Tooltip("Flicker speed of the ghostly core while active.")]
+        [SerializeField] private float flickerRate = 9f;
+
         private GameConfig config;
         private EchoRecorder recorder;
         private Color bodyColor;
-        private Color glowColor;
+        private Color shellColor;
         private Color cueColor;
         private Vector3 cueBaseScale;
 
@@ -49,7 +53,7 @@ namespace EchoRun
             config = gameConfig;
             recorder = history;
             bodyColor = body.color;
-            glowColor = glow.color;
+            shellColor = shell.color;
             cueColor = cue.color;
             cueBaseScale = cue.transform.localScale;
             ResetEcho();
@@ -58,7 +62,6 @@ namespace EchoRun
         public void ResetEcho()
         {
             SetPhase(EchoPhase.Hidden);
-            trail.Clear();
         }
 
         /// <param name="runTime">Seconds since the run started (same clock the recorder uses).</param>
@@ -88,6 +91,12 @@ namespace EchoRun
                 float progress = cueDuration > 0f ? Mathf.Clamp01((runTime - (delay - cueDuration)) / cueDuration) : 1f;
                 AnimateCue(progress, runTime);
             }
+            else if (Phase == EchoPhase.Active)
+            {
+                Color c = bodyColor;
+                c.a = bodyColor.a * (0.7f + 0.3f * Mathf.Sin(runTime * flickerRate * 2f * Mathf.PI));
+                body.color = c;
+            }
         }
 
         private void SetPhase(EchoPhase phase)
@@ -97,33 +106,29 @@ namespace EchoRun
             bool incoming = phase == EchoPhase.Incoming;
 
             body.enabled = active || incoming;
+            shell.enabled = active || incoming;
             glow.enabled = active;
             cue.enabled = incoming;
             body.color = bodyColor;
+            shell.color = shellColor;
             cue.transform.localScale = cueBaseScale;
-
-            if (active)
-            {
-                // Start a fresh trail at the emergence point so nothing streaks in from an old position.
-                trail.Clear();
-            }
-
-            trail.emitting = active;
         }
 
         private void AnimateCue(float progress, float runTime)
         {
             // Ring closes in on the emergence point while a faint ghost fades up.
-            float scale = Mathf.Lerp(cueStartScale, 1f, progress);
-            cue.transform.localScale = cueBaseScale * scale;
+            cue.transform.localScale = cueBaseScale * Mathf.Lerp(cueStartScale, 1f, progress);
             float pulse = 0.6f + 0.4f * Mathf.Sin(runTime * cuePulseRate * 2f * Mathf.PI);
             Color c = cueColor;
-            c.a = cueColor.a * pulse * Mathf.Lerp(0.4f, 1f, progress);
+            c.a = cueColor.a * pulse * Mathf.Lerp(0.5f, 1f, progress);
             cue.color = c;
 
             Color ghost = bodyColor;
-            ghost.a = bodyColor.a * 0.35f * progress;
+            ghost.a = bodyColor.a * 0.4f * progress;
             body.color = ghost;
+            Color s = shellColor;
+            s.a = shellColor.a * 0.5f * progress;
+            shell.color = s;
         }
     }
 }

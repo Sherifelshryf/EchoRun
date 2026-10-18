@@ -5,20 +5,25 @@ namespace EchoRun
 {
     /// <summary>
     /// Owns the playable rectangle: its size, its visuals and how the camera frames it.
-    /// Re-lays itself out when the screen size or safe area changes.
+    /// Re-lays itself out when the camera's pixel size or the safe area changes.
     /// </summary>
     public class Arena : MonoBehaviour
     {
         [SerializeField] private SpriteRenderer floor;
-        [SerializeField] private SpriteRenderer borderTop;
-        [SerializeField] private SpriteRenderer borderBottom;
-        [SerializeField] private SpriteRenderer borderLeft;
-        [SerializeField] private SpriteRenderer borderRight;
+        [Tooltip("Tiled grid overlay on the floor (SpriteRenderer in Tiled draw mode, 1 world unit per cell).")]
+        [SerializeField] private SpriteRenderer grid;
+        [Tooltip("Top, bottom, left, right.")]
+        [SerializeField] private SpriteRenderer[] borders = new SpriteRenderer[4];
+        [Tooltip("9-sliced glow frame around the border (SpriteRenderer in Sliced draw mode).")]
+        [SerializeField] private SpriteRenderer borderGlow;
+        [Tooltip("Distance from the border line to the outer edge of the glow sprite. Must match the sprite's slice size (half of it).")]
+        [SerializeField] private float glowReach = 0.3f;
+        [SerializeField] private Color gridColor = new Color(0.35f, 0.55f, 1f, 0.045f);
 
         private GameConfig config;
         private Camera gameCamera;
-        private int lastScreenWidth;
-        private int lastScreenHeight;
+        private int lastPixelWidth;
+        private int lastPixelHeight;
         private Rect lastSafeArea;
 
         /// <summary>Playable area in world space, centred on the origin.</summary>
@@ -57,24 +62,30 @@ namespace EchoRun
         public void ApplyColors(GameConfig gameConfig)
         {
             floor.color = gameConfig.arenaFloorColor;
-            borderTop.color = gameConfig.arenaBorderColor;
-            borderBottom.color = gameConfig.arenaBorderColor;
-            borderLeft.color = gameConfig.arenaBorderColor;
-            borderRight.color = gameConfig.arenaBorderColor;
+            grid.color = gridColor;
+            Color glowColor = gameConfig.arenaBorderColor;
+            glowColor.a *= 0.55f;
+            borderGlow.color = glowColor;
+            for (int i = 0; i < 4; i++)
+            {
+                borders[i].color = gameConfig.arenaBorderColor;
+            }
         }
 
         /// <summary>Positions the arena visuals and frames the camera. Also used by the editor scene builder.</summary>
         public void Apply(ArenaLayout layout, Camera cam, float borderThickness)
         {
             Vector2 size = layout.ArenaSize;
-            float t = borderThickness;
             Bounds = layout.Bounds;
 
             SetRect(floor.transform, Vector2.zero, size);
-            SetRect(borderTop.transform, new Vector2(0f, (size.y + t) * 0.5f), new Vector2(size.x + 2f * t, t));
-            SetRect(borderBottom.transform, new Vector2(0f, -(size.y + t) * 0.5f), new Vector2(size.x + 2f * t, t));
-            SetRect(borderLeft.transform, new Vector2(-(size.x + t) * 0.5f, 0f), new Vector2(t, size.y));
-            SetRect(borderRight.transform, new Vector2((size.x + t) * 0.5f, 0f), new Vector2(t, size.y));
+            grid.transform.localPosition = Vector3.zero;
+            grid.transform.localScale = Vector3.one;
+            grid.size = size;
+            PlaceFrame(borders, size, borderThickness, borderThickness * 0.5f);
+            borderGlow.transform.localPosition = Vector3.zero;
+            borderGlow.transform.localScale = Vector3.one;
+            borderGlow.size = size + Vector2.one * (2f * (borderThickness * 0.5f + glowReach));
 
             if (cam != null)
             {
@@ -85,18 +96,30 @@ namespace EchoRun
             }
         }
 
+        // Four strips of the given thickness centred on a line `offset` outside the arena edge.
+        private static void PlaceFrame(SpriteRenderer[] strips, Vector2 size, float thickness, float offset)
+        {
+            float x = size.x * 0.5f + offset;
+            float y = size.y * 0.5f + offset;
+            SetRect(strips[0].transform, new Vector2(0f, y), new Vector2(2f * x + thickness, thickness));
+            SetRect(strips[1].transform, new Vector2(0f, -y), new Vector2(2f * x + thickness, thickness));
+            SetRect(strips[2].transform, new Vector2(-x, 0f), new Vector2(thickness, 2f * y - thickness));
+            SetRect(strips[3].transform, new Vector2(x, 0f), new Vector2(thickness, 2f * y - thickness));
+        }
+
         private void RefreshLayout(bool force)
         {
-            int w = Screen.width;
-            int h = Screen.height;
-            Rect safe = Screen.safeArea;
-            if (!force && w == lastScreenWidth && h == lastScreenHeight && safe == lastSafeArea)
+            // Use the camera's pixel size (equal to the screen unless it renders into a texture).
+            int w = gameCamera.pixelWidth;
+            int h = gameCamera.pixelHeight;
+            Rect safe = gameCamera.targetTexture == null ? Screen.safeArea : new Rect(0f, 0f, w, h);
+            if (!force && w == lastPixelWidth && h == lastPixelHeight && safe == lastSafeArea)
             {
                 return;
             }
 
-            lastScreenWidth = w;
-            lastScreenHeight = h;
+            lastPixelWidth = w;
+            lastPixelHeight = h;
             lastSafeArea = safe;
 
             Apply(ArenaLayout.Compute(w, h, safe, config), gameCamera, config.borderThickness);

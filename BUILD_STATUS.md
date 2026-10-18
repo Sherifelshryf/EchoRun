@@ -1,6 +1,6 @@
 # Echo Run — Build Status
 
-**Current phase:** 4 (Pickups and the hybrid mechanic) is **complete in automated testing** (2026-10-19). On branch `phase-1-foundation`: Phase 1 `60dc93b`, Phase 2 `b2234d6`, Phase 3 `eb70339`; the Phase 4 work isn't committed yet. Next is Phase 5 (full game loop and UI).
+**Current phase:** a **readability pass** between Phases 4 and 5, done in response to the first playtest (2026-10-19). On branch `phase-1-foundation`: Phase 1 `60dc93b`, Phase 2 `b2234d6`, Phase 3 `eb70339`, Phase 4 `ad1ab4a`; the readability pass isn't committed yet. Next: the developer playtests again, then Phase 5.
 
 ## Environment (inspected 2026-10-19)
 - Unity 6000.4.2f1, created from the URP template (Universal Renderer, URP 17.4). Input System 1.19 with **Input System only** handling. uGUI 2.0, Test Framework 1.6.
@@ -16,7 +16,8 @@
 | 2 | Drag-to-move (touch and mouse), clamping, UI-input filtering | **Done**; gate passed with automated input. Hand feel not checked yet |
 | 3 | Timestamped echo recorder (bounded), delayed interpolated playback, reset | **Done**; gate passed in automated tests (no teleporting, max drift 0.066 units). Not hand-checked |
 | 4 | Energy cells, Resonance sparks (echo-only), player/echo collision, one-time game over | **Done**; gate passed in automated tests (repeated runs and restarts, no duplicate rewards or stale state). Not hand-played |
-| 5 | Menu, tutorial, game over, settings, saving, feedback, basic difficulty | Next |
+| 4.5 | Readability pass (playtest feedback): echo route line, difficulty presets, echo cues, feedback effects, visual baseline | **Done** in automated tests and screenshot review; needs a hand playtest |
+| 5 | Menu, tutorial, game over, settings, saving, feedback, basic difficulty | Next (feedback and difficulty are partly done in 4.5) |
 | 6 | Polish: visuals, VFX, audio, readability, tuning | Not started |
 | 7 | Ads (AdMob via adapter, disabled mode, test IDs, consent) | Not started |
 | 8 | Android release prep | Blocked: Android module missing |
@@ -53,6 +54,23 @@
 - `PreviewCapture` also renders the echo's incoming and active looks.
 - Tests: `EchoRecorderTests` (EditMode, 10) and `EchoPlaybackTests` (PlayMode, 3).
 
+## Playtest 1 (developer, Editor, 2026-10-19) and the response
+Feedback: "the game has no graphics, it's not clear what the echo is, the sparks look like weird random points; I changed my route for the echo because I understand it, not because the game showed me anything." That fails the brief's §10 target ("most testers can explain the echo after one run"), so the core mechanic's readability came before Phase 5.
+
+**Developer decision:** show the echo's upcoming route as a line. Easy shows the full route; harder difficulties show progressively less ("gradient for the difficulties").
+
+## Readability pass: completed work
+- **`EchoRoute`:** draws the not-yet-replayed part of the recorded path as a glowing mesh strip, coloured from violet (echo end) to cyan (player end). The echo "eats" it as it replays. Difficulty limits how far ahead of the echo it's drawn, with a smooth fade. It's built into preallocated buffers, so nothing is allocated per frame.
+- **Difficulty presets** in `GameConfig.difficulties`: EASY (whole route), NORMAL (2.5 s ahead of the echo), HARD (1 s). There's a menu selector with a one-line hint; it applies from the next run and lasts for the session (saving comes in Phase 5). Difficulty changes only the route visibility.
+- **Echo identity:** a ghost version of the player (hollow violet shell, flickering core, bigger glow). The HUD banner counts down "YOUR ECHO ARRIVES IN 3/2/1", then shows "AVOID YOUR ECHO". A label "ECHO = YOU, 5 s AGO" follows the echo for 3.5 s after it appears. The menu has a legend explaining the four objects. The game-over screen states the cause.
+- **Feedback (`FeedbackController`):** pooled ring bursts (cell collected, echo collects a spark, echo appears, death impact), floating popups "+10" and "ECHO +25", a ripple where each spark lands on the route, and a light violet flash on death. The game-over panel appears 0.8 s after death, so the impact is visible and a lifted finger can't hit Restart.
+- **Visual baseline:** a faint grid floor, a 9-sliced neon glow frame around the arena, pickups that pop in, spin and pulse, and a short subtle player trail.
+- **Fixes found by screenshot review:** overlapping difficulty buttons, a too-strong grid, the border glow drawn as solid bands and then with seams (replaced by one 9-sliced sprite), a too-faint echo, a too-heavy impact flash, and a wedge-shaped player trail.
+- **Echo fidelity fix:** at 60 fps (16.7 ms frames), the 20 ms sampling interval recorded only every other frame, so the echo cut corners by up to 0.12 units. The default is now 10 ms (`GameConfig.asset` updated to match), and at 60 fps the echo now reproduces the path exactly (measured drift 0.0000).
+- **Rendering note:** the URP sprite shader multiplies by a colour that only SpriteRenderers supply. Meshes and trails therefore use `FxUnlit.mat` / `RouteLine.mat` with the legacy `Sprites/Default` shader, which renders fine under URP. The Phase 3 echo `TrailRenderer`, which used the URP sprite material, was probably invisible; it has been removed.
+- **`RunCaptureTests`:** a PlayMode "test" that plays a scripted run and saves 10 real screenshots to `Logs/Previews/Run/` (menu, route drawing, countdown, echo appears, spark collected, impact, game over, Hard).
+- **Test-harness finding:** in batch mode the frame rate is uncapped, and the Input System test runtime advances its clock per frame. Virtual mouse events then intermittently stopped applying, so a Phase 2 test failed in about half the runs (diagnosed: the device's last update time was frozen at 1.8 s while the input clock read 73.6 s). All input tests now derive from `GameInputTestFixture`, which caps them at 60 fps, and they wait on observable state instead of counting frames. 5/5 isolated runs and 2/2 full runs passed afterwards. This was a test-environment issue, not a game bug.
+
 ## Phase 4: completed work
 - **Architecture decision:** player/echo collision and pickup collection are swept circle tests (`CollisionMath`) run by `GameManager` at a fixed point in the frame, not Physics2D triggers. Reasons: the brief requires deterministic, testable echo collisions; there's no tunnelling; there are no Rigidbody2D, Collider2D or layer settings; and with a handful of circles the cost is trivial. This deviates from the brief's suggested Rigidbody2D/Collider2D setup on purpose.
 - `Collectible` (type, active state, single-success `TryCollect`) and `CollectibleSpawner` (pools created once, placement rules, collection rules, `Spawned` and `Collected` events, `ResetSpawner(seed)`). Sparks are placed on the recorded path in a time window that guarantees the echo reaches them; a safety expiry handles the impossible case.
@@ -65,9 +83,9 @@
 ## Files created or changed
 - Docs: `CLAUDE.md`, `README.md`, `BUILD_STATUS.md`, `TEST_PLAN.md`
 - Tools: `Tools/compile_check.py`
-- Runtime: `Assets/Scripts/EchoRun.asmdef`, `Assets/Scripts/Core/{GameConfig,ArenaLayout,Arena,GameManager}.cs`, `Assets/Scripts/Player/{MovementMath,PlayerController}.cs` (Phase 2), `Assets/Scripts/Echo/{EchoRecorder,EchoPlayback}.cs` (Phase 3), `Assets/Scripts/Core/CollisionMath.cs` and `Assets/Scripts/Collectibles/{Collectible,CollectibleSpawner}.cs` (Phase 4), `Assets/Scripts/UI/{SafeAreaFitter,HUDController}.cs`
+- Runtime: `Assets/Scripts/EchoRun.asmdef`, `Assets/Scripts/Core/{GameConfig,ArenaLayout,Arena,GameManager}.cs`, `Assets/Scripts/Player/{MovementMath,PlayerController}.cs` (Phase 2), `Assets/Scripts/Echo/{EchoRecorder,EchoPlayback}.cs` (Phase 3), `Assets/Scripts/Core/CollisionMath.cs` and `Assets/Scripts/Collectibles/{Collectible,CollectibleSpawner}.cs` (Phase 4), `Assets/Scripts/Echo/EchoRoute.cs` and `Assets/Scripts/UI/FeedbackController.cs` (readability pass), `Assets/Scripts/UI/{SafeAreaFitter,HUDController}.cs`
 - Editor: `Assets/Scripts/Editor/EchoRun.Editor.asmdef`, `Assets/Scripts/Editor/{GameSceneBuilder,PreviewCapture}.cs`
-- Tests: `Assets/Tests/EditMode/{EchoRun.Tests.EditMode.asmdef,ArenaLayoutTests.cs,MovementMathTests.cs,EchoRecorderTests.cs,CollisionMathTests.cs}`, `Assets/Tests/PlayMode/{EchoRun.Tests.PlayMode.asmdef,GameSceneSmokeTests.cs,PlayerMovementTests.cs,EchoPlaybackTests.cs,PickupAndCollisionTests.cs}`
+- Tests: `Assets/Tests/EditMode/{EchoRun.Tests.EditMode.asmdef,ArenaLayoutTests.cs,MovementMathTests.cs,EchoRecorderTests.cs,CollisionMathTests.cs,EchoRouteTests.cs}`, `Assets/Tests/PlayMode/{EchoRun.Tests.PlayMode.asmdef,GameSceneSmokeTests.cs,PlayerMovementTests.cs,EchoPlaybackTests.cs,PickupAndCollisionTests.cs,ReadabilityTests.cs,RunCaptureTests.cs,GameInputTestFixture.cs}`
 - Generated by the builder: `Assets/Scenes/Game.unity`, `Assets/Prefabs/*.prefab`, `Assets/Art/**`, `Assets/Settings/GameConfig.asset`
 - Unity-modified settings: `ProjectSettings/ProjectSettings.asset` (orientation), `EditorSettings.asset` (2D mode), `EditorBuildSettings.asset` (scene list), plus Unity's own `ShaderGraphSettings.asset`, `SceneTemplateSettings.json` and `EchoRun.slnx`.
 - All `.meta` files were generated by Unity.
@@ -98,6 +116,12 @@
 | Phase 4: EditMode tests | Passed: 32/32 on the first run |
 | Phase 4: PlayMode tests | Passed: 17/17 on the first run (echo drift 0.067 this time) |
 | Phase 4: preview capture | Passed: pickups and game over inspected. The spark star was thin, so the sprite was made chunkier, then the scene was rebuilt and recaptured. Only the sprite changed, so tests weren't rerun |
+| Readability: EditMode tests | Passed: 38/38 |
+| Readability: PlayMode tests, iteration 1 | 23/23; the run screenshots showed six visual problems (see above) |
+| Readability: PlayMode tests after the visual fixes | 22/23: `PressHeldWhenRunStartsDoesNotSteerUntilRepressed` failed intermittently (test-harness clock issue, see above) |
+| Readability: movement tests with `GameInputTestFixture` (60 fps cap) | Passed 5/5 isolated runs |
+| Readability: full PlayMode suite | Passed 23/23 twice, then 23/23 again after the 10 ms sampling change (echo drift 0.0000 over 241 frames) |
+| Readability: run screenshots | 10 PNGs in `Logs/Previews/Run/`, reviewed after each visual iteration |
 
 **Not checked:** hand-testing movement feel in the Editor Game view, real touch on a device, real device safe areas or notches, and performance.
 
@@ -110,7 +134,9 @@
 - On 20:9 phones the arena reaches `maxHeightRatio` 1.8, which leaves empty bands above and below. Decide during playtesting whether to raise it to about 2.0 or keep the arena compact. It's a single `GameConfig` value.
 - The text uses uGUI legacy `Text` with the built-in font to avoid importing the TMP essentials. Revisit in Phase 6 for typography polish.
 - At runtime the echo starts hidden. In the edit-time scene it sits at a fixed spot so its look can be checked.
-- The incoming-cue ring is subtle at mid-cue. Consider a brighter ring and/or a HUD "echo incoming" label in Phase 5/6.
+- A HUD countdown now backs up the incoming-cue ring.
+- Difficulty currently changes only route visibility. The brief's §3.8 warns against "hiding important objects"; the echo, pickups and walls stay fully visible on every difficulty, and only the extra route hint shrinks.
+- The route strip shows small notches at sharp corners (no mitre joins). That's cosmetic, for Phase 6.
 - Collision fairness: the echo emerges where the run started, so a player who doesn't move for 5 s will be hit (now confirmed by tests). The cue is the warning. Playtesting will show whether that's fair.
 - Sparks are guaranteed income as long as you survive. Playtesting should tell whether they create real decisions or need a twist (for example, a lifetime). Brief §3.5 says to start with a simple bonus.
 - There's no feedback yet when collecting or dying (no burst, flash or sound). That's planned for Phase 5/6.
@@ -124,5 +150,5 @@
 
 ## Next steps
 1. Optional manual check: open the Editor, press Play in `Game.unity` (portrait Game view), click PLAY and drag with the mouse to judge the feel. Tune in `GameConfig`.
-2. **Strongly recommended before Phase 5:** play a few runs by hand in the Editor (open `Game.unity`, use a portrait Game view, press Play, then PLAY). Phase 4 is the first playable loop, and the brief prioritises "fun, understandable echo gameplay" over everything that follows.
+2. **Playtest the readability pass by hand** (Editor, portrait Game view). Questions: is the echo now obvious, do sparks make sense, does the route help, and how do Normal and Hard feel? Then record the answers here.
 3. Phase 5: first-run tutorial, best score and settings saved locally (`SaveManager` using PlayerPrefs), a settings panel (music/SFX/haptics), basic collect/death feedback (bursts, flash, sounds), an "echo incoming" HUD cue, and basic difficulty tuning.

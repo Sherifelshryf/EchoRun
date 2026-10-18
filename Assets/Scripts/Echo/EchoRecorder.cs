@@ -34,6 +34,39 @@ namespace EchoRun
         public float OldestTime => count > 0 ? times[start] : 0f;
         public float NewestTime => count > 0 ? times[Index(count - 1)] : 0f;
 
+        /// <summary>Time of the sample at a logical index (0 = oldest).</summary>
+        public float TimeAt(int index)
+        {
+            return times[Index(index)];
+        }
+
+        /// <summary>Position of the sample at a logical index (0 = oldest).</summary>
+        public Vector2 PositionAt(int index)
+        {
+            return positions[Index(index)];
+        }
+
+        /// <summary>First logical index whose time is strictly after <paramref name="time"/>; Count if none.</summary>
+        public int FirstIndexAfter(float time)
+        {
+            int lo = 0;
+            int hi = count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (times[Index(mid)] <= time)
+                {
+                    lo = mid + 1;
+                }
+                else
+                {
+                    hi = mid;
+                }
+            }
+
+            return lo;
+        }
+
         public void Clear()
         {
             start = 0;

@@ -12,6 +12,9 @@ namespace EchoRun
     /// </summary>
     public class PlayerController : MonoBehaviour
     {
+        [Tooltip("Optional cosmetic motion trail; cleared when the player is repositioned.")]
+        [SerializeField] private TrailRenderer trail;
+
         private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
         private PointerEventData uiPointerData;
         private EventSystem uiPointerEventSystem;
@@ -28,6 +31,9 @@ namespace EchoRun
 
         /// <summary>True while a valid (non-UI) press is steering the orb.</summary>
         public bool IsSteering => steering;
+
+        /// <summary>Whether the pointer was held down at the last tick (steering or not).</summary>
+        public bool IsPressHeld => pointerWasPressed;
 
         public void Initialize(GameConfig gameConfig, Arena gameArena, Camera cam)
         {
@@ -56,6 +62,10 @@ namespace EchoRun
         {
             steering = false;
             transform.position = arena.Clamp(position, Radius);
+            if (trail != null)
+            {
+                trail.Clear();
+            }
         }
 
         public void Tick(float deltaTime)
