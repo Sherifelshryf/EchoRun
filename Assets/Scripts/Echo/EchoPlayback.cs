@@ -14,10 +14,20 @@ namespace EchoRun
         Active,
     }
 
+    /// <summary>How the echo looks; set by GameManager from the active power-up.</summary>
+    public enum EchoVisualMode
+    {
+        Normal,
+        Frozen,
+        Ghost,
+        Ally,
+    }
+
     /// <summary>
     /// The echo: replays the player's recorded path <see cref="GameConfig.echoDelay"/> seconds late,
     /// after a short "incoming" cue. Looks like a ghost of the player: a hollow shell with a flickering core.
-    /// Driven explicitly by GameManager via <see cref="Tick"/>.
+    /// It keeps its own playback clock, so Echo Freeze can stop it and it can then catch up smoothly
+    /// (it never jumps). Driven explicitly by GameManager via <see cref="Tick"/>.
     /// </summary>
     public class EchoPlayback : MonoBehaviour
     {
@@ -39,11 +49,23 @@ namespace EchoRun
         private EchoRecorder recorder;
         private Color bodyColor;
         private Color shellColor;
+        private Color glowColor;
         private Color cueColor;
         private Vector3 cueBaseScale;
 
+        private EchoVisualMode visualMode;
+
         public EchoPhase Phase { get; private set; } = EchoPhase.Hidden;
         public Vector2 Position => transform.position;
+
+        /// <summary>Path time the echo is replaying (run time minus the delay, minus any freeze lag).</summary>
+        public float PlaybackTime { get; private set; }
+
+        /// <summary>How far behind the player the echo is, in seconds of path time.</summary>
+        public float LagAt(float runTime)
+        {
+            return runTime - PlaybackTime;
+        }
 
         /// <summary>Only an active echo can hurt the player.</summary>
         public bool IsDangerous => Phase == EchoPhase.Active;
@@ -54,6 +76,7 @@ namespace EchoRun
             recorder = history;
             bodyColor = body.color;
             shellColor = shell.color;
+            glowColor = glow.color;
             cueColor = cue.color;
             cueBaseScale = cue.transform.localScale;
             ResetEcho();
@@ -61,22 +84,47 @@ namespace EchoRun
 
         public void ResetEcho()
         {
+            PlaybackTime = -config.echoDelay;
+            visualMode = EchoVisualMode.Normal;
             SetPhase(EchoPhase.Hidden);
         }
 
+        public void SetVisualMode(EchoVisualMode mode)
+        {
+            if (mode == visualMode)
+            {
+                return;
+            }
+
+            visualMode = mode;
+            SetPhase(Phase);
+        }
+
         /// <param name="runTime">Seconds since the run started (same clock the recorder uses).</param>
-        public void Tick(float runTime)
+        /// <param name="deltaTime">Run-clock seconds since the last tick.</param>
+        /// <param name="frozen">True while Echo Freeze holds the echo in place.</param>
+        public void Tick(float runTime, float deltaTime, bool frozen)
         {
             float delay = config.echoDelay;
-            float cueDuration = Mathf.Min(config.echoCueDuration, delay);
-            float playbackTime = runTime - delay;
+            float target = runTime - delay;
+            if (!frozen)
+            {
+                // Normally locked to exactly `delay` behind; after a freeze, replay faster until back on time.
+                PlaybackTime = PlaybackTime < target
+                    ? Mathf.Min(target, PlaybackTime + deltaTime * config.freezeCatchUpRate)
+                    : target;
+            }
 
-            EchoPhase next = playbackTime >= 0f ? EchoPhase.Active
-                : runTime >= delay - cueDuration ? EchoPhase.Incoming
+            // Never fall further behind than the recorded history covers (moves smoothly, never jumps).
+            PlaybackTime = Mathf.Max(PlaybackTime, target - config.maxEchoExtraLag);
+
+            float cueDuration = Mathf.Min(config.echoCueDuration, delay);
+            EchoPhase next = PlaybackTime >= 0f ? EchoPhase.Active
+                : PlaybackTime >= -cueDuration ? EchoPhase.Incoming
                 : EchoPhase.Hidden;
 
-            // Before the delay, sampling clamps to the oldest sample: the spot where the echo will emerge.
-            if (next != EchoPhase.Hidden && recorder.TrySample(Mathf.Max(0f, playbackTime), out Vector2 p))
+            // Before the echo appears, sampling clamps to the oldest sample: the spot where it will emerge.
+            if (next != EchoPhase.Hidden && recorder.TrySample(Mathf.Max(0f, PlaybackTime), out Vector2 p))
             {
                 transform.position = new Vector3(p.x, p.y, transform.position.z);
             }
@@ -88,14 +136,31 @@ namespace EchoRun
 
             if (Phase == EchoPhase.Incoming)
             {
-                float progress = cueDuration > 0f ? Mathf.Clamp01((runTime - (delay - cueDuration)) / cueDuration) : 1f;
+                float progress = cueDuration > 0f ? Mathf.Clamp01((PlaybackTime + cueDuration) / cueDuration) : 1f;
                 AnimateCue(progress, runTime);
             }
             else if (Phase == EchoPhase.Active)
             {
-                Color c = bodyColor;
-                c.a = bodyColor.a * (0.7f + 0.3f * Mathf.Sin(runTime * flickerRate * 2f * Mathf.PI));
+                float flicker = visualMode == EchoVisualMode.Frozen ? 1f : 0.7f + 0.3f * Mathf.Sin(runTime * flickerRate * 2f * Mathf.PI);
+                Color c = ModeColor(bodyColor);
+                c.a *= flicker;
                 body.color = c;
+            }
+        }
+
+        // Tint and fade the echo to show power-up effects on it.
+        private Color ModeColor(Color baseColor)
+        {
+            switch (visualMode)
+            {
+                case EchoVisualMode.Frozen:
+                    return new Color(0.55f, 0.85f, 1f, baseColor.a);
+                case EchoVisualMode.Ghost:
+                    return new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * 0.3f);
+                case EchoVisualMode.Ally:
+                    return new Color(0.45f, 1f, 0.6f, baseColor.a);
+                default:
+                    return baseColor;
             }
         }
 
@@ -109,8 +174,9 @@ namespace EchoRun
             shell.enabled = active || incoming;
             glow.enabled = active;
             cue.enabled = incoming;
-            body.color = bodyColor;
-            shell.color = shellColor;
+            body.color = ModeColor(bodyColor);
+            shell.color = ModeColor(shellColor);
+            glow.color = ModeColor(glowColor);
             cue.transform.localScale = cueBaseScale;
         }
 

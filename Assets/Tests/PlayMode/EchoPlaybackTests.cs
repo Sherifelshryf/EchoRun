@@ -27,6 +27,8 @@ namespace EchoRun.Tests
             yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
             yield return null;
             game = Object.FindAnyObjectByType<GameManager>();
+            // Random power-up orbs would make these tests non-deterministic; PowerUpTests covers them.
+            game.PowerUpsEnabled = false;
             cam = Camera.main;
             Assert.IsTrue(game != null && game.enabled);
 

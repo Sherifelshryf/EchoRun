@@ -66,13 +66,14 @@ namespace EchoRun
             mesh = new Mesh { name = "EchoRoute" };
             mesh.MarkDynamic();
             GetComponent<MeshFilter>().sharedMesh = mesh;
-            visibleSeconds = config.echoDelay;
+            visibleSeconds = float.PositiveInfinity;
             Clear();
         }
 
+        /// <summary>Seconds of route drawn ahead of the echo. At or above the echo delay means the whole route.</summary>
         public void SetVisibleSeconds(float seconds)
         {
-            visibleSeconds = Mathf.Max(0f, seconds);
+            visibleSeconds = seconds >= config.echoDelay ? float.PositiveInfinity : Mathf.Max(0f, seconds);
         }
 
         public void Clear()
@@ -84,22 +85,23 @@ namespace EchoRun
         }
 
         /// <summary>
-        /// Path-time window to draw: from where the echo is (now - delay, or the run start) up to
+        /// Path-time window to draw: from where the echo is (its playback time, or the run start) up to
         /// <paramref name="visibleSeconds"/> past that, never beyond now. False when the window is empty.
         /// </summary>
-        public static bool VisibleWindow(float runTime, float delay, float visibleSeconds, float oldestTime,
+        public static bool VisibleWindow(float runTime, float echoPlaybackTime, float visibleSeconds, float oldestTime,
             out float start, out float end)
         {
-            start = Mathf.Max(oldestTime, runTime - delay);
-            end = Mathf.Min(runTime, runTime - delay + visibleSeconds);
+            start = Mathf.Max(oldestTime, echoPlaybackTime);
+            end = Mathf.Min(runTime, echoPlaybackTime + visibleSeconds);
             return end > start;
         }
 
-        public void Tick(float runTime)
+        /// <param name="echoPlaybackTime">Path time the echo is at (see EchoPlayback.PlaybackTime).</param>
+        public void Tick(float runTime, float echoPlaybackTime)
         {
             PointCount = 0;
             if (history.Count == 0
-                || !VisibleWindow(runTime, config.echoDelay, visibleSeconds, history.OldestTime, out float start, out float end))
+                || !VisibleWindow(runTime, echoPlaybackTime, visibleSeconds, history.OldestTime, out float start, out float end))
             {
                 VisibleStart = VisibleEnd = 0f;
                 mesh.Clear();
@@ -117,7 +119,7 @@ namespace EchoRun
 
             history.TrySample(end, out Vector2 last);
             AddPoint(end, last, true);
-            BuildMesh(runTime, end);
+            BuildMesh(runTime, echoPlaybackTime, end);
         }
 
         private void AddPoint(float time, Vector2 position, bool isEnd)
@@ -136,7 +138,7 @@ namespace EchoRun
             PointCount = index + 1;
         }
 
-        private void BuildMesh(float runTime, float end)
+        private void BuildMesh(float runTime, float echoPlaybackTime, float end)
         {
             mesh.Clear();
             int n = PointCount;
@@ -146,7 +148,7 @@ namespace EchoRun
             }
 
             float halfWidth = config.routeWidth * 0.5f;
-            float delay = config.echoDelay;
+            float lag = Mathf.Max(0.01f, runTime - echoPlaybackTime);
             bool fadesOut = end < runTime - 1e-4f;
             Color echoEnd = config.echoColor;
             Color playerEnd = config.playerColor;
@@ -165,7 +167,7 @@ namespace EchoRun
                 vertices[2 * i + 1] = p - normal * halfWidth;
 
                 // Colour by age: violet where the echo is about to be, cyan where the player just was.
-                float freshness = Mathf.Clamp01((pointTimes[i] - (runTime - delay)) / delay);
+                float freshness = Mathf.Clamp01((pointTimes[i] - echoPlaybackTime) / lag);
                 Color c = Color.Lerp(echoEnd, playerEnd, freshness);
                 float alpha = config.routeAlpha;
                 if (fadesOut)

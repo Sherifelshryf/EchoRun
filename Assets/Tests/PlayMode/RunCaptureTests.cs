@@ -77,6 +77,7 @@ namespace EchoRun.Tests
             yield return null;
             game = Object.FindAnyObjectByType<GameManager>();
             cam = Camera.main;
+            game.PowerUpsEnabled = false; // core-loop frames first; power-ups get their own section below
 
             // Render the camera and the UI into a portrait texture.
             target = new RenderTexture(Width, Height, 24);
@@ -142,6 +143,48 @@ namespace EchoRun.Tests
                 yield return Steer(game.Config.echoDelay + 1.6f);
                 Capture("09_hard_route_near_echo_only");
                 Release(mouse.leftButton);
+                // A release and a new press in the same frame read as one continuous hold; let the release land.
+                float releasedAt = Time.realtimeSinceStartup;
+                while (game.Player.IsPressHeld && Time.realtimeSinceStartup - releasedAt < 2f)
+                {
+                    yield return null;
+                }
+
+                // Power-ups: all unlocked, Easy, no deaths.
+                game.ReturnToMenu();
+                game.SetDifficulty(0);
+                game.PowerUpsEnabled = true;
+                game.UnlockAllPowerUps = true;
+                game.StartRun();
+                Press(mouse.leftButton);
+                yield return Steer(game.Config.echoDelay + 1f);
+                Vector2 p = game.Player.Position;
+                Rect b = game.Arena.Bounds;
+                Vector2 orbSpot = new Vector2(Mathf.Clamp(p.x + 2.2f, b.xMin + 1f, b.xMax - 1f), Mathf.Clamp(p.y - 1.5f, b.yMin + 1f, b.yMax - 1f));
+                game.Collectibles.SpawnPowerUpAt(PowerUpType.Magnet, orbSpot, game.ElapsedTime);
+                game.PowerUps.Grant(PowerUpType.Shield);
+                yield return Steer(game.ElapsedTime + 0.4f);
+                Capture("10_shield_and_powerup_orb");
+
+                game.PowerUps.Grant(PowerUpType.EchoFreeze);
+                yield return Steer(game.ElapsedTime + 1.2f);
+                Capture("11_echo_frozen");
+
+                game.PowerUps.Grant(PowerUpType.GhostEcho);
+                yield return Steer(game.ElapsedTime + 0.6f);
+                Capture("12_ghost_echo");
+
+                game.PowerUps.Grant(PowerUpType.EchoAlly);
+                yield return Steer(game.ElapsedTime + 0.6f);
+                Capture("13_echo_ally");
+                Release(mouse.leftButton);
+
+                // Unlock announcement on game over (progress is restored by ProgressGuard).
+                game.UnlockAllPowerUps = false;
+                ProgressStore.UnlockedPowerUps = 2;
+                game.EndRun();
+                yield return new WaitForSecondsRealtime(1.2f);
+                Capture("14_unlock_on_game_over");
             }
             finally
             {

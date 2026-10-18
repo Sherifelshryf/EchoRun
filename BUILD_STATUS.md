@@ -1,6 +1,6 @@
 # Echo Run — Build Status
 
-**Current phase:** a **readability pass** between Phases 4 and 5, done in response to the first playtest (2026-10-19). On branch `phase-1-foundation`: Phase 1 `60dc93b`, Phase 2 `b2234d6`, Phase 3 `eb70339`, Phase 4 `ad1ab4a`; the readability pass isn't committed yet. Next: the developer playtests again, then Phase 5.
+**Current phase:** **power-ups** (developer request after the second playtest, "the game is nice"), between Phases 4 and 5. On branch `phase-1-foundation`: Phase 1 `60dc93b`, Phase 2 `b2234d6`, Phase 3 `eb70339`, Phase 4 `ad1ab4a`, readability pass `fa6adc3`; power-ups aren't committed yet. Next: the developer playtests the power-ups, then Phase 5.
 
 ## Environment (inspected 2026-10-19)
 - Unity 6000.4.2f1, created from the URP template (Universal Renderer, URP 17.4). Input System 1.19 with **Input System only** handling. uGUI 2.0, Test Framework 1.6.
@@ -17,7 +17,8 @@
 | 3 | Timestamped echo recorder (bounded), delayed interpolated playback, reset | **Done**; gate passed in automated tests (no teleporting, max drift 0.066 units). Not hand-checked |
 | 4 | Energy cells, Resonance sparks (echo-only), player/echo collision, one-time game over | **Done**; gate passed in automated tests (repeated runs and restarts, no duplicate rewards or stale state). Not hand-played |
 | 4.5 | Readability pass (playtest feedback): echo route line, difficulty presets, echo cues, feedback effects, visual baseline | **Done** in automated tests and screenshot review; needs a hand playtest |
-| 5 | Menu, tutorial, game over, settings, saving, feedback, basic difficulty | Next (feedback and difficulty are partly done in 4.5) |
+| 4.6 | Power-ups (7, designed in an interview with the developer) | **Done** in automated tests and screenshot review; needs a hand playtest |
+| 5 | Menu, tutorial, game over, settings, saving, feedback, basic difficulty | Next (feedback and difficulty partly done in 4.5; progress saving started in 4.6) |
 | 6 | Polish: visuals, VFX, audio, readability, tuning | Not started |
 | 7 | Ads (AdMob via adapter, disabled mode, test IDs, consent) | Not started |
 | 8 | Android release prep | Blocked: Android module missing |
@@ -54,6 +55,25 @@
 - `PreviewCapture` also renders the echo's incoming and active looks.
 - Tests: `EchoRecorderTests` (EditMode, 10) and `EchoPlaybackTests` (PlayMode, 3).
 
+## Power-ups (4.6): design decisions from the interview
+- **Chosen:** Phase Shield, Echo Freeze, Ghost Echo, Echo Ally, Magnet, Score x2, Slow Time.
+- **Sources:** rare arena orbs plus a charge meter. The meter always gives the Shield and is filled only by energy cells.
+- **Activation:** depends on the power-up. Timed effects start on pickup; the Shield is passive.
+- **Stacking:** one timed power-up at a time; the Shield is separate.
+- **Echo Freeze:** the echo catches up smoothly at 1.5× (no teleport).
+- **Difficulty:** power-ups are rarer on harder difficulties.
+- **Ads:** decide in Phase 7.
+- **Unlocking:** introduced gradually, one per finished run.
+
+## Power-ups (4.6): completed work
+- `PowerUpTypes` (enum and definitions in `GameConfig`), `PowerUpState` (plain C# rules), `ProgressStore` (PlayerPrefs).
+- `EchoPlayback` now keeps its own **playback clock**, so Freeze stops it and catch-up is a smooth speed-up. Lag is capped (`maxEchoExtraLag` 4 s), and the history buffer covers delay + cap + 1 s. It has visual modes for frozen (ice blue), ghost (faint) and ally (green). `EchoRoute` and spark placement follow the echo's playback time, so the route and sparks stay correct after a freeze. Easy shows the whole route even when the echo lags.
+- `CollectibleSpawner`: a power-up orb pool (2), timed spawns scaled by difficulty, expiry with blink, Magnet pull, and Echo Ally collection.
+- `GameManager`: shield, grace and ghost collision rules, Score x2 via the new `PickupCollected` event (points after multiplier), Slow Time via `Time.timeScale` (restored on end, game over and reset), the meter, and unlock-on-game-over.
+- UI: a second HUD row (shield meter and active power-up bar), floating orb name labels (shown only while playing), activation, shield and doubled-score popups, a player shield ring that blinks during grace, and an unlock line on the game-over screen. `topReservedFraction` 0.1 → 0.13 for the taller HUD (asset updated).
+- Builder: Badge sprite and `PowerUpOrb.prefab`, shield ring, the new HUD and labels.
+- Tests: `PowerUpStateTests` (EditMode, 8) and `PowerUpTests` (PlayMode, 10). `ProgressGuard` saves and restores PlayerPrefs progress around the PlayMode run. Older tests turn power-ups off (`PowerUpsEnabled = false`) to stay deterministic. `RunCaptureTests` adds power-up frames.
+
 ## Playtest 1 (developer, Editor, 2026-10-19) and the response
 Feedback: "the game has no graphics, it's not clear what the echo is, the sparks look like weird random points; I changed my route for the echo because I understand it, not because the game showed me anything." That fails the brief's §10 target ("most testers can explain the echo after one run"), so the core mechanic's readability came before Phase 5.
 
@@ -83,9 +103,9 @@ Feedback: "the game has no graphics, it's not clear what the echo is, the sparks
 ## Files created or changed
 - Docs: `CLAUDE.md`, `README.md`, `BUILD_STATUS.md`, `TEST_PLAN.md`
 - Tools: `Tools/compile_check.py`
-- Runtime: `Assets/Scripts/EchoRun.asmdef`, `Assets/Scripts/Core/{GameConfig,ArenaLayout,Arena,GameManager}.cs`, `Assets/Scripts/Player/{MovementMath,PlayerController}.cs` (Phase 2), `Assets/Scripts/Echo/{EchoRecorder,EchoPlayback}.cs` (Phase 3), `Assets/Scripts/Core/CollisionMath.cs` and `Assets/Scripts/Collectibles/{Collectible,CollectibleSpawner}.cs` (Phase 4), `Assets/Scripts/Echo/EchoRoute.cs` and `Assets/Scripts/UI/FeedbackController.cs` (readability pass), `Assets/Scripts/UI/{SafeAreaFitter,HUDController}.cs`
+- Runtime: `Assets/Scripts/EchoRun.asmdef`, `Assets/Scripts/Core/{GameConfig,ArenaLayout,Arena,GameManager}.cs`, `Assets/Scripts/Player/{MovementMath,PlayerController}.cs` (Phase 2), `Assets/Scripts/Echo/{EchoRecorder,EchoPlayback}.cs` (Phase 3), `Assets/Scripts/Core/CollisionMath.cs` and `Assets/Scripts/Collectibles/{Collectible,CollectibleSpawner}.cs` (Phase 4), `Assets/Scripts/Echo/EchoRoute.cs` and `Assets/Scripts/UI/FeedbackController.cs` (readability pass), `Assets/Scripts/PowerUps/{PowerUpTypes,PowerUpState}.cs` and `Assets/Scripts/Save/ProgressStore.cs` (power-ups), `Assets/Scripts/UI/{SafeAreaFitter,HUDController}.cs`
 - Editor: `Assets/Scripts/Editor/EchoRun.Editor.asmdef`, `Assets/Scripts/Editor/{GameSceneBuilder,PreviewCapture}.cs`
-- Tests: `Assets/Tests/EditMode/{EchoRun.Tests.EditMode.asmdef,ArenaLayoutTests.cs,MovementMathTests.cs,EchoRecorderTests.cs,CollisionMathTests.cs,EchoRouteTests.cs}`, `Assets/Tests/PlayMode/{EchoRun.Tests.PlayMode.asmdef,GameSceneSmokeTests.cs,PlayerMovementTests.cs,EchoPlaybackTests.cs,PickupAndCollisionTests.cs,ReadabilityTests.cs,RunCaptureTests.cs,GameInputTestFixture.cs}`
+- Tests: `Assets/Tests/EditMode/{EchoRun.Tests.EditMode.asmdef,ArenaLayoutTests.cs,MovementMathTests.cs,EchoRecorderTests.cs,CollisionMathTests.cs,EchoRouteTests.cs,PowerUpStateTests.cs}`, `Assets/Tests/PlayMode/{EchoRun.Tests.PlayMode.asmdef,GameSceneSmokeTests.cs,PlayerMovementTests.cs,EchoPlaybackTests.cs,PickupAndCollisionTests.cs,ReadabilityTests.cs,RunCaptureTests.cs,GameInputTestFixture.cs,PowerUpTests.cs,ProgressGuard.cs}`
 - Generated by the builder: `Assets/Scenes/Game.unity`, `Assets/Prefabs/*.prefab`, `Assets/Art/**`, `Assets/Settings/GameConfig.asset`
 - Unity-modified settings: `ProjectSettings/ProjectSettings.asset` (orientation), `EditorSettings.asset` (2D mode), `EditorBuildSettings.asset` (scene list), plus Unity's own `ShaderGraphSettings.asset`, `SceneTemplateSettings.json` and `EchoRun.slnx`.
 - All `.meta` files were generated by Unity.
@@ -122,6 +142,13 @@ Feedback: "the game has no graphics, it's not clear what the echo is, the sparks
 | Readability: movement tests with `GameInputTestFixture` (60 fps cap) | Passed 5/5 isolated runs |
 | Readability: full PlayMode suite | Passed 23/23 twice, then 23/23 again after the 10 ms sampling change (echo drift 0.0000 over 241 frames) |
 | Readability: run screenshots | 10 PNGs in `Logs/Previews/Run/`, reviewed after each visual iteration |
+| Power-ups: `compile_check.py` | Passed: 4 passes, 0 errors, 0 warnings |
+| Power-ups: batch scene rebuild | Passed: exit 0, all references (including arrays) validated |
+| Power-ups: EditMode tests | Passed: 47/47 on the first run |
+| Power-ups: PlayMode tests, run 1 | 32/33. `EchoCollectsSparksOnceButNeverEnergyCells` failed because of a **test** bug: it counted an earlier collection of the same pooled cell object, which the taller HUD's slightly different arena exposed. Fixed by counting only events after the test's spawn |
+| Power-ups: screenshots, run 1 | The power-up frames showed a stationary player (a capture-script release and press in the same frame) and orb labels showing through the game-over overlay (real bug; labels now show only while playing). Both fixed |
+| Power-ups: PlayMode tests after the fixes | Passed: 33/33 twice (before and after the label fix); log clean; echo drift 0.0000 |
+| Power-ups: screenshots, run 2 | Shield ring, frozen (ice-blue) echo lagging with the full route still shown, Ally (green) echo, HUD meter and active bar, orb labels, and the unlock announcement all look right. Round orbs could be confused with the round echo, so the orb sprite became a **diamond**. After that sprite-only change the capture run passed and was reviewed; the rest of the suite wasn't rerun |
 
 **Not checked:** hand-testing movement feel in the Editor Game view, real touch on a device, real device safe areas or notches, and performance.
 
@@ -139,7 +166,8 @@ Feedback: "the game has no graphics, it's not clear what the echo is, the sparks
 - The route strip shows small notches at sharp corners (no mitre joins). That's cosmetic, for Phase 6.
 - Collision fairness: the echo emerges where the run started, so a player who doesn't move for 5 s will be hit (now confirmed by tests). The cue is the warning. Playtesting will show whether that's fair.
 - Sparks are guaranteed income as long as you survive. Playtesting should tell whether they create real decisions or need a twist (for example, a lifetime). Brief §3.5 says to start with a simple bonus.
-- There's no feedback yet when collecting or dying (no burst, flash or sound). That's planned for Phase 5/6.
+- Audio feedback doesn't exist yet (Phase 5/6). Visual feedback was added in the readability pass.
+- Power-up balance (durations, orb frequency, meter cost) is untested by hand. Playtest it, then tune in `GameConfig`.
 - When steering to the finger's exact position, the thumb may hide the orb on a phone. If device testing confirms this, add a configurable vertical offset.
 - Off-screen pointer positions (only possible with a mouse outside the Game view) still steer toward the clamped edge. Touches are always on-screen.
 
@@ -150,5 +178,5 @@ Feedback: "the game has no graphics, it's not clear what the echo is, the sparks
 
 ## Next steps
 1. Optional manual check: open the Editor, press Play in `Game.unity` (portrait Game view), click PLAY and drag with the mouse to judge the feel. Tune in `GameConfig`.
-2. **Playtest the readability pass by hand** (Editor, portrait Game view). Questions: is the echo now obvious, do sparks make sense, does the route help, and how do Normal and Hard feel? Then record the answers here.
+2. **Playtest the power-ups by hand.** The first run in a fresh profile has none; each finished run unlocks one. Tick `unlockAllPowerUps` on the GameManager to try them all at once. Questions: are they readable, do they create choices around the echo, and are any too strong or too weak?
 3. Phase 5: first-run tutorial, best score and settings saved locally (`SaveManager` using PlayerPrefs), a settings panel (music/SFX/haptics), basic collect/death feedback (bursts, flash, sounds), an "echo incoming" HUD cue, and basic difficulty tuning.

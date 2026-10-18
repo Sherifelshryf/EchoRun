@@ -61,6 +61,7 @@ namespace EchoRun.EditorTools
             public Sprite Grid;
             public Sprite LineSoft;
             public Sprite FrameGlow;
+            public Sprite Badge;
         }
 
         private struct Materials
@@ -79,6 +80,7 @@ namespace EchoRun.EditorTools
             public HUDController Hud;
             public RectTransform PopupLayer;
             public Text[] Popups;
+            public Text[] OrbLabels;
             public Image Flash;
         }
 
@@ -130,6 +132,9 @@ namespace EchoRun.EditorTools
                 config.energyCellColor, config.energyCellRadius * 2.2f, 45f, 0.06f, 1.2f, sprites, materials));
             GameObject sparkPrefab = SavePrefab(CreatePickup("ResonanceSpark", CollectibleType.ResonanceSpark, sprites.Star,
                 config.resonanceSparkColor, config.resonanceSparkRadius * 2.8f, 0f, 0.18f, 3f, sprites, materials));
+            // Tinted per power-up at spawn time.
+            GameObject orbPrefab = SavePrefab(CreatePickup("PowerUpOrb", CollectibleType.PowerUp, sprites.Badge,
+                Color.white, config.powerUpOrbRadius * 2.6f, 0f, 0.1f, 2f, sprites, materials));
 
             Camera cam = CreateCamera(config);
             Arena arena = CreateArena(config, sprites, materials);
@@ -148,7 +153,8 @@ namespace EchoRun.EditorTools
             var collectibles = new GameObject("Collectibles").AddComponent<CollectibleSpawner>();
             SetReferences(collectibles,
                 ("energyCellPrefab", cellPrefab.GetComponent<Collectible>()),
-                ("resonanceSparkPrefab", sparkPrefab.GetComponent<Collectible>()));
+                ("resonanceSparkPrefab", sparkPrefab.GetComponent<Collectible>()),
+                ("powerUpOrbPrefab", orbPrefab.GetComponent<Collectible>()));
 
             EchoRoute route = CreateRoute(materials);
             UiRefs ui = CreateUI(config, sprites);
@@ -318,6 +324,15 @@ namespace EchoRun.EditorTools
                     float d = Mathf.Abs(y);
                     return d < 0.22f ? 1f : Mathf.Pow(1f - Mathf.InverseLerp(0.22f, 1f, d), 2f) * 0.55f;
                 }),
+                // Power-up orb: diamond core inside a diamond outline. Deliberately not round, so it can't be
+                // mistaken for the (round) echo or player.
+                Badge = WriteSprite("Badge", 128, 128f, (x, y) =>
+                {
+                    float d = Mathf.Abs(x) + Mathf.Abs(y);
+                    float core = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.4f, 0.48f, d));
+                    float ring = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Abs(d - 0.84f) / 0.09f);
+                    return Mathf.Max(core, ring);
+                }),
                 // Box outline at |x|,|y| = 0.75 with a soft falloff, 9-sliced so corners stay intact at any size.
                 FrameGlow = WriteSprite("FrameGlow", 64, 16f / FrameGlowSliceWorld, (x, y) =>
                 {
@@ -463,8 +478,16 @@ namespace EchoRun.EditorTools
                 new[] { new GradientAlphaKey(0.3f, 0f), new GradientAlphaKey(0f, 1f) });
             trail.colorGradient = gradient;
 
+            Color shieldColor = config.GetPowerUp(PowerUpType.Shield).color;
+            SpriteRenderer shieldRing = CreateSprite("ShieldRing", root.transform, sprites.Ring, materials.Sprite, shieldColor, PlayerOrder + 1);
+            shieldRing.transform.localScale = Vector3.one * diameter * 1.7f;
+            shieldRing.enabled = false;
+
             var controller = root.AddComponent<PlayerController>();
-            SetReferences(controller, ("trail", trail));
+            SetReferences(controller,
+                ("trail", trail),
+                ("shieldRing", shieldRing),
+                ("body", root.transform.Find("Body").GetComponent<SpriteRenderer>()));
             return root;
         }
 
@@ -591,6 +614,7 @@ namespace EchoRun.EditorTools
             var feedback = go.AddComponent<FeedbackController>();
             SetArray(feedback, "bursts", bursts);
             SetArray(feedback, "popups", ui.Popups);
+            SetArray(feedback, "orbLabels", ui.OrbLabels);
             SetReferences(feedback, ("popupLayer", ui.PopupLayer), ("flash", ui.Flash));
             return feedback;
         }
@@ -642,14 +666,32 @@ namespace EchoRun.EditorTools
             hud.anchorMin = new Vector2(0f, 1f);
             hud.anchorMax = new Vector2(1f, 1f);
             hud.pivot = new Vector2(0.5f, 1f);
-            hud.sizeDelta = new Vector2(0f, 150f);
+            hud.sizeDelta = new Vector2(0f, 210f);
             hud.anchoredPosition = Vector2.zero;
 
+            // Row 1: score and time.
             Text score = CreateText("ScoreText", hud, "0", 76, TextAnchor.MiddleLeft, Color.white, FontStyle.Bold);
-            Place(score.rectTransform, new Vector2(0f, 0f), new Vector2(0.5f, 1f), new Vector2(56f, 0f), Vector2.zero);
+            Place(score.rectTransform, new Vector2(0f, 0.42f), new Vector2(0.5f, 1f), new Vector2(56f, 0f), Vector2.zero);
 
             Text time = CreateText("TimeText", hud, "0:00", 58, TextAnchor.MiddleRight, new Color(0.75f, 0.82f, 0.95f, 1f), FontStyle.Normal);
-            Place(time.rectTransform, new Vector2(0.5f, 0f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-56f, 0f));
+            Place(time.rectTransform, new Vector2(0.5f, 0.42f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-56f, 0f));
+
+            // Row 2: shield meter (left) and active power-up (right).
+            Color shieldColor = config.GetPowerUp(PowerUpType.Shield).color;
+            RectTransform meter = CreateRect("ShieldMeter", hud);
+            Place(meter, new Vector2(0f, 0f), new Vector2(0.48f, 0.42f), new Vector2(56f, 10f), Vector2.zero);
+            Text meterLabel = CreateText("Label", meter, config.GetPowerUp(PowerUpType.Shield).displayName, 32,
+                TextAnchor.UpperLeft, shieldColor, FontStyle.Bold);
+            Place(meterLabel.rectTransform, new Vector2(0f, 0.45f), Vector2.one, Vector2.zero, Vector2.zero);
+            Image meterFill = CreateBar("Bar", meter, sprites.Pixel, shieldColor);
+            meter.gameObject.SetActive(false);
+
+            RectTransform active = CreateRect("ActivePowerUp", hud);
+            Place(active, new Vector2(0.52f, 0f), new Vector2(1f, 0.42f), new Vector2(0f, 10f), new Vector2(-56f, 0f));
+            Text activeName = CreateText("Name", active, "", 32, TextAnchor.UpperRight, Color.white, FontStyle.Bold);
+            Place(activeName.rectTransform, new Vector2(0f, 0.45f), Vector2.one, Vector2.zero, Vector2.zero);
+            Image activeFill = CreateBar("Bar", active, sprites.Pixel, Color.white);
+            active.gameObject.SetActive(false);
 
             // Echo countdown / warning banner just inside the top of the arena.
             Text banner = CreateText("EchoBanner", hud, "", 50, TextAnchor.MiddleCenter, echoText, FontStyle.Bold);
@@ -669,6 +711,14 @@ namespace EchoRun.EditorTools
                 popups[i] = CreateText("Popup " + i, popupLayer, "", 60, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
                 PlaceCentered(popups[i].rectTransform, new Vector2(0.5f, 0.5f), new Vector2(520f, 90f));
                 popups[i].gameObject.SetActive(false);
+            }
+
+            var orbLabels = new Text[2];
+            for (int i = 0; i < orbLabels.Length; i++)
+            {
+                orbLabels[i] = CreateText("OrbLabel " + i, popupLayer, "", 34, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+                PlaceCentered(orbLabels[i].rectTransform, new Vector2(0.5f, 0.5f), new Vector2(420f, 60f));
+                orbLabels[i].gameObject.SetActive(false);
             }
 
             Text echoLabel = CreateText("EchoLabel", popupLayer, "", 40, TextAnchor.MiddleCenter, echoText, FontStyle.Bold);
@@ -725,20 +775,24 @@ namespace EchoRun.EditorTools
 
             Text gameOverTitle = CreateText("Title", gameOver, "RUN OVER", 120, TextAnchor.MiddleCenter,
                 config.resonanceSparkColor, FontStyle.Bold);
-            PlaceCentered(gameOverTitle.rectTransform, new Vector2(0.5f, 0.66f), new Vector2(1000f, 200f));
+            PlaceCentered(gameOverTitle.rectTransform, new Vector2(0.5f, 0.7f), new Vector2(1000f, 200f));
 
             Text cause = CreateText("Cause", gameOver, "You touched your echo: your own path from " + delay + " s ago.", 42,
                 TextAnchor.MiddleCenter, softWhite, FontStyle.Normal);
-            PlaceCentered(cause.rectTransform, new Vector2(0.5f, 0.585f), new Vector2(960f, 120f));
+            PlaceCentered(cause.rectTransform, new Vector2(0.5f, 0.625f), new Vector2(960f, 120f));
 
             Text finalScore = CreateText("FinalScoreText", gameOver, "Score 0", 76, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
-            PlaceCentered(finalScore.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(960f, 140f));
+            PlaceCentered(finalScore.rectTransform, new Vector2(0.5f, 0.545f), new Vector2(960f, 140f));
+
+            Text unlock = CreateText("UnlockText", gameOver, "", 40, TextAnchor.MiddleCenter, Color.white, FontStyle.Bold);
+            PlaceCentered(unlock.rectTransform, new Vector2(0.5f, 0.455f), new Vector2(980f, 150f));
+            unlock.gameObject.SetActive(false);
 
             Button restart = CreateButton("RestartButton", gameOver, "RESTART", config.playerColor, config.backgroundColor, 72);
-            PlaceCentered((RectTransform)restart.transform, new Vector2(0.5f, 0.38f), new Vector2(560f, 170f));
+            PlaceCentered((RectTransform)restart.transform, new Vector2(0.5f, 0.34f), new Vector2(560f, 170f));
 
             Button toMenu = CreateButton("MenuButton", gameOver, "MENU", new Color(0.16f, 0.2f, 0.32f, 1f), Color.white, 72);
-            PlaceCentered((RectTransform)toMenu.transform, new Vector2(0.5f, 0.28f), new Vector2(400f, 130f));
+            PlaceCentered((RectTransform)toMenu.transform, new Vector2(0.5f, 0.245f), new Vector2(400f, 130f));
             gameOver.gameObject.SetActive(false);
 
             // Full-screen impact flash, on top of everything, never blocks input.
@@ -762,10 +816,39 @@ namespace EchoRun.EditorTools
                 ("gameOverPanel", gameOver.gameObject),
                 ("finalScoreText", finalScore),
                 ("restartButton", restart),
-                ("menuButton", toMenu));
+                ("menuButton", toMenu),
+                ("unlockText", unlock),
+                ("meterRoot", meter.gameObject),
+                ("meterFill", meterFill),
+                ("meterLabel", meterLabel),
+                ("activeRoot", active.gameObject),
+                ("activeName", activeName),
+                ("activeFill", activeFill));
             SetArray(controller, "difficultyButtons", difficultyButtons);
 
-            return new UiRefs { Hud = controller, PopupLayer = popupLayer, Popups = popups, Flash = flash };
+            return new UiRefs { Hud = controller, PopupLayer = popupLayer, Popups = popups, OrbLabels = orbLabels, Flash = flash };
+        }
+
+        /// <summary>A thin horizontal progress bar in the lower part of its parent; returns the fill image.</summary>
+        private static Image CreateBar(string name, RectTransform parent, Sprite pixel, Color fillColor)
+        {
+            RectTransform bar = CreateRect(name, parent);
+            Place(bar, new Vector2(0f, 0.08f), new Vector2(1f, 0.32f), Vector2.zero, Vector2.zero);
+            var background = bar.gameObject.AddComponent<Image>();
+            background.sprite = pixel;
+            background.color = new Color(1f, 1f, 1f, 0.12f);
+            background.raycastTarget = false;
+
+            var fill = CreateRect("Fill", bar).gameObject.AddComponent<Image>();
+            Stretch(fill.rectTransform);
+            fill.sprite = pixel;
+            fill.type = Image.Type.Filled;
+            fill.fillMethod = Image.FillMethod.Horizontal;
+            fill.fillOrigin = (int)Image.OriginHorizontal.Left;
+            fill.fillAmount = 0f;
+            fill.color = fillColor;
+            fill.raycastTarget = false;
+            return fill;
         }
 
         private static void CreateLegendRow(RectTransform parent, float y, Sprite icon, Color iconColor, string text, Color textColor)

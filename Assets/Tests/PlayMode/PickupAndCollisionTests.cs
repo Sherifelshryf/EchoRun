@@ -26,6 +26,8 @@ namespace EchoRun.Tests
             yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
             yield return null;
             game = Object.FindAnyObjectByType<GameManager>();
+            // Random power-up orbs would make these tests non-deterministic; PowerUpTests covers them.
+            game.PowerUpsEnabled = false;
             cam = Camera.main;
             Assert.IsTrue(game != null && game.enabled);
             collected.Clear();
@@ -77,12 +79,14 @@ namespace EchoRun.Tests
             return c;
         }
 
-        private int CollectedCount(Collectible pickup)
+        /// <summary>Collections of this pooled object from event index <paramref name="since"/> on (earlier uses of the
+        /// same pooled object don't count).</summary>
+        private int CollectedCount(Collectible pickup, int since = 0)
         {
             int n = 0;
-            foreach ((Collectible c, bool _, float _) in collected)
+            for (int i = since; i < collected.Count; i++)
             {
-                if (c == pickup)
+                if (collected[i].pickup == pickup)
                 {
                     n++;
                 }
@@ -171,6 +175,7 @@ namespace EchoRun.Tests
             Release(mouse.leftButton);
 
             // A spark at the start (where the echo emerges) and a cell midway along the echo's coming route.
+            int since = collected.Count;
             Collectible spark = ForceSpawn(CollectibleType.ResonanceSpark, start);
             Collectible cell = ForceSpawn(CollectibleType.EnergyCell, Vector2.Lerp(start, far, 0.5f));
 
@@ -178,10 +183,10 @@ namespace EchoRun.Tests
             Assert.AreEqual(EchoPhase.Active, game.Echo.Phase);
             Assert.Less((game.Echo.Position - far).magnitude, 0.1f, "echo should have replayed the walk to the top");
 
-            Assert.AreEqual(1, CollectedCount(spark), "spark collected exactly once");
+            Assert.AreEqual(1, CollectedCount(spark, since), "spark collected exactly once");
             Assert.IsTrue(collected.Exists(e => e.pickup == spark && e.byEcho), "spark collected by the echo");
             Assert.IsTrue(cell.IsActive, "the echo must not collect energy cells");
-            Assert.AreEqual(0, CollectedCount(cell));
+            Assert.AreEqual(0, CollectedCount(cell, since));
             Assert.AreEqual(ExpectedScore(), game.Score, "score equals exactly one payout per collection");
         }
 
@@ -205,6 +210,11 @@ namespace EchoRun.Tests
             var problems = new List<string>();
             game.Collectibles.Spawned += pickup =>
             {
+                if (pickup.Type == CollectibleType.PowerUp)
+                {
+                    return;
+                }
+
                 Vector2 p = pickup.Position;
                 bool isCell = pickup.Type == CollectibleType.EnergyCell;
                 float minPlayer = isCell ? c.cellMinDistanceFromPlayer : c.sparkMinDistanceFromPlayer;

@@ -15,6 +15,12 @@ namespace EchoRun
         [Tooltip("Optional cosmetic motion trail; cleared when the player is repositioned.")]
         [SerializeField] private TrailRenderer trail;
 
+        [Tooltip("Ring shown while the player holds a Phase Shield.")]
+        [SerializeField] private SpriteRenderer shieldRing;
+
+        [Tooltip("The orb sprite; blinks during the grace period after the shield breaks.")]
+        [SerializeField] private SpriteRenderer body;
+
         private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
         private PointerEventData uiPointerData;
         private EventSystem uiPointerEventSystem;
@@ -56,6 +62,13 @@ namespace EchoRun
         {
             controlEnabled = enabled;
             steering = false;
+        }
+
+        /// <summary>Shows the shield ring, and blinks the orb while invulnerable after the shield broke.</summary>
+        public void SetShieldVisual(bool hasShield, bool inGrace)
+        {
+            shieldRing.enabled = hasShield;
+            body.enabled = !inGrace || Mathf.Repeat(Time.unscaledTime * 8f, 1f) > 0.4f;
         }
 
         public void ResetTo(Vector2 position)

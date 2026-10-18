@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -14,6 +15,8 @@ namespace EchoRun
         [SerializeField] private Text[] popups;
         [SerializeField] private RectTransform popupLayer;
         [SerializeField] private Image flash;
+        [Tooltip("Name labels that follow power-up orbs (one per orb in the pool).")]
+        [SerializeField] private Text[] orbLabels;
 
         [SerializeField] private float popupDuration = 0.9f;
         [SerializeField] private float popupRise = 1.1f;
@@ -33,8 +36,8 @@ namespace EchoRun
         private Color[] popupColor;
         private float flashAge = float.MaxValue;
         private EchoPhase lastEchoPhase;
-        private string cellPopupText;
-        private string sparkPopupText;
+        private readonly Dictionary<int, string> scorePopupTexts = new Dictionary<int, string>();
+        private Camera uiCamera;
 
         public void Initialize(GameManager gameManager, Camera cam)
         {
@@ -49,12 +52,12 @@ namespace EchoRun
             popupAge = new float[popups.Length];
             popupWorld = new Vector2[popups.Length];
             popupColor = new Color[popups.Length];
-            cellPopupText = "+" + game.Config.energyCellScore;
-            sparkPopupText = "ECHO +" + game.Config.resonanceSparkScore;
 
-            game.Collectibles.Collected += OnCollected;
+            game.PickupCollected += OnPickupCollected;
             game.Collectibles.Spawned += OnSpawned;
             game.StateChanged += OnStateChanged;
+            game.PowerUps.ShieldGained += OnShieldGained;
+            game.PowerUps.ShieldUsed += OnShieldUsed;
             Clear();
         }
 
@@ -62,9 +65,11 @@ namespace EchoRun
         {
             if (game != null)
             {
-                game.Collectibles.Collected -= OnCollected;
+                game.PickupCollected -= OnPickupCollected;
                 game.Collectibles.Spawned -= OnSpawned;
                 game.StateChanged -= OnStateChanged;
+                game.PowerUps.ShieldGained -= OnShieldGained;
+                game.PowerUps.ShieldUsed -= OnShieldUsed;
             }
         }
 
@@ -99,6 +104,10 @@ namespace EchoRun
             flash.enabled = false;
             flashAge = float.MaxValue;
             lastEchoPhase = EchoPhase.Hidden;
+            foreach (Text label in orbLabels)
+            {
+                label.gameObject.SetActive(false);
+            }
         }
 
         public void Tick(float unscaledDeltaTime)
@@ -128,7 +137,8 @@ namespace EchoRun
                 bursts[i].enabled = t < 1f;
             }
 
-            Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            UpdateOrbLabels();
             for (int i = 0; i < popups.Length; i++)
             {
                 if (popupAge[i] >= popupDuration)
@@ -139,9 +149,7 @@ namespace EchoRun
                 popupAge[i] += unscaledDeltaTime;
                 float t = Mathf.Clamp01(popupAge[i] / popupDuration);
                 Vector2 world = popupWorld[i] + Vector2.up * (popupRise * (1f - (1f - t) * (1f - t)));
-                Vector3 screen = gameCamera.WorldToScreenPoint(new Vector3(world.x, world.y, 0f));
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(popupLayer, screen, uiCamera, out Vector2 local);
-                popups[i].rectTransform.anchoredPosition = local;
+                popups[i].rectTransform.anchoredPosition = ToLayer(world);
                 Color c = popupColor[i];
                 c.a = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;
                 popups[i].color = c;
@@ -158,20 +166,38 @@ namespace EchoRun
             }
         }
 
-        private void OnCollected(Collectible pickup, bool byEcho)
+        private void OnPickupCollected(Collectible pickup, bool byEcho, int points)
         {
             GameConfig c = game.Config;
+            if (pickup.Type == CollectibleType.PowerUp)
+            {
+                PowerUpDefinition definition = c.GetPowerUp(pickup.PowerUp);
+                Burst(pickup.Position, definition.color, 0.3f, 1.8f, 0.5f);
+                Popup(game.Player.Position, definition.displayName, definition.color);
+                return;
+            }
+
+            Color color = pickup.Type == CollectibleType.EnergyCell ? c.energyCellColor : c.resonanceSparkColor;
+            Burst(pickup.Position, color, 0.2f, byEcho ? 1.4f : 1.1f, 0.4f);
             if (byEcho)
             {
-                Burst(pickup.Position, c.resonanceSparkColor, 0.2f, 1.4f, 0.45f);
                 Burst(game.Echo.Position, c.echoColor, 0.3f, 1.1f, 0.35f);
-                Popup(pickup.Position, sparkPopupText, c.resonanceSparkColor);
             }
-            else
+
+            Popup(pickup.Position, ScoreText(points, byEcho), color);
+        }
+
+        // Cached so a given popup text is only built once.
+        private string ScoreText(int points, bool byEcho)
+        {
+            int key = points * 2 + (byEcho ? 1 : 0);
+            if (!scorePopupTexts.TryGetValue(key, out string text))
             {
-                Burst(pickup.Position, c.energyCellColor, 0.2f, 1.1f, 0.35f);
-                Popup(pickup.Position, cellPopupText, c.energyCellColor);
+                text = (byEcho ? "ECHO +" : "+") + points;
+                scorePopupTexts[key] = text;
             }
+
+            return text;
         }
 
         private void OnSpawned(Collectible pickup)
@@ -181,6 +207,60 @@ namespace EchoRun
                 // A small ripple where the spark lands on the route, so it never just "appears".
                 Burst(pickup.Position, game.Config.resonanceSparkColor, 1.2f, 0.2f, 0.4f);
             }
+            else if (pickup.Type == CollectibleType.PowerUp)
+            {
+                Burst(pickup.Position, game.Config.GetPowerUp(pickup.PowerUp).color, 1.6f, 0.3f, 0.5f);
+            }
+        }
+
+        private void OnShieldGained()
+        {
+            Color c = game.Config.GetPowerUp(PowerUpType.Shield).color;
+            Burst(game.Player.Position, c, 0.3f, 1.6f, 0.5f);
+            Popup(game.Player.Position, game.Config.GetPowerUp(PowerUpType.Shield).displayName, c);
+        }
+
+        private void OnShieldUsed()
+        {
+            Burst(game.Player.Position, Color.white, 0.3f, 2.4f, 0.5f);
+            Popup(game.Player.Position, "SHIELD BROKE", Color.white);
+        }
+
+        // Keeps a name label under each active power-up orb so players can read what it does.
+        private void UpdateOrbLabels()
+        {
+            IReadOnlyList<Collectible> orbs = game.Collectibles.PowerUpOrbs;
+            bool playing = game.State == RunState.Playing;
+            for (int i = 0; i < orbLabels.Length; i++)
+            {
+                Collectible orb = i < orbs.Count ? orbs[i] : null;
+                bool show = playing && orb != null && orb.IsActive;
+                if (orbLabels[i].gameObject.activeSelf != show)
+                {
+                    orbLabels[i].gameObject.SetActive(show);
+                }
+
+                if (!show)
+                {
+                    continue;
+                }
+
+                PowerUpDefinition definition = game.Config.GetPowerUp(orb.PowerUp);
+                if (!ReferenceEquals(orbLabels[i].text, definition.displayName))
+                {
+                    orbLabels[i].text = definition.displayName;
+                    orbLabels[i].color = definition.color;
+                }
+
+                orbLabels[i].rectTransform.anchoredPosition = ToLayer(orb.Position + Vector2.down * 0.6f);
+            }
+        }
+
+        private Vector2 ToLayer(Vector2 world)
+        {
+            Vector3 screen = gameCamera.WorldToScreenPoint(new Vector3(world.x, world.y, 0f));
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(popupLayer, screen, uiCamera, out Vector2 local);
+            return local;
         }
 
         private void OnStateChanged(RunState state)

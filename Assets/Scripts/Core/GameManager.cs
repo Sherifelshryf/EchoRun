@@ -11,7 +11,7 @@ namespace EchoRun
     }
 
     /// <summary>
-    /// Owns run state, score and elapsed time, and initialises the other scene systems explicitly
+    /// Owns run state, score, elapsed time and power-up rules, and initialises the other scene systems explicitly
     /// (instead of relying on script execution order).
     /// </summary>
     public class GameManager : MonoBehaviour
@@ -29,8 +29,16 @@ namespace EchoRun
         [Tooltip("Debug/testing aid: when off, touching the echo doesn't end the run.")]
         [SerializeField] private bool echoCollisionEnabled = true;
 
+        [Tooltip("Debug/testing aid: every power-up is available regardless of saved progress.")]
+        [SerializeField] private bool unlockAllPowerUps;
+
+        [Tooltip("Debug/testing aid: when off, no power-ups appear and no unlocks are earned.")]
+        [SerializeField] private bool powerUpsEnabled = true;
+
         [Tooltip("Where the player starts each run, as a fraction of arena height measured from the bottom edge.")]
         [Range(0f, 1f)] [SerializeField] private float playerStartHeight = 0.3f;
+
+        private int runCount;
 
         public RunState State { get; private set; } = RunState.Menu;
         public float ElapsedTime { get; private set; }
@@ -44,6 +52,10 @@ namespace EchoRun
         public EchoRoute Route => route;
         public FeedbackController Feedback => feedback;
         public Camera GameCamera => gameCamera;
+        public PowerUpState PowerUps { get; private set; }
+
+        /// <summary>Power-up unlocked by the run that just ended, if any (shown on the game over screen).</summary>
+        public PowerUpType? NewlyUnlocked { get; private set; }
 
         /// <summary>Selected difficulty (index into GameConfig.difficulties). Applies from the next run.</summary>
         public int DifficultyIndex { get; private set; }
@@ -55,10 +67,26 @@ namespace EchoRun
             set => echoCollisionEnabled = value;
         }
 
-        private int runCount;
+        public bool UnlockAllPowerUps
+        {
+            get => unlockAllPowerUps;
+            set => unlockAllPowerUps = value;
+        }
+
+        public bool PowerUpsEnabled
+        {
+            get => powerUpsEnabled;
+            set => powerUpsEnabled = value;
+        }
+
+        /// <summary>Centre distance below which the player and echo collide (both share the player's radius).</summary>
+        public float EchoHitDistance => Mathf.Max(0.01f, 2f * config.playerRadius - config.echoHitForgiveness);
 
         public event Action<RunState> StateChanged;
         public event Action<int> DifficultyChanged;
+
+        /// <summary>Raised for every pickup that pays out: (pickup, collected by echo, points awarded after multipliers).</summary>
+        public event Action<Collectible, bool, int> PickupCollected;
 
         private void Awake()
         {
@@ -74,12 +102,17 @@ namespace EchoRun
             arena.Initialize(config, gameCamera);
             player.Initialize(config, arena, gameCamera);
 
+            // The history must cover the delay plus the extra lag Echo Freeze can add.
             // Changing echo timing in GameConfig takes effect on the next scene load.
             EchoHistory = new EchoRecorder(
-                EchoRecorder.CapacityFor(config.echoDelay, config.echoHistoryBufferSeconds, config.echoSampleInterval),
+                EchoRecorder.CapacityFor(config.echoDelay + config.maxEchoExtraLag, config.echoHistoryBufferSeconds, config.echoSampleInterval),
                 config.echoSampleInterval);
+            PowerUps = new PowerUpState(config);
+            PowerUps.Activated += OnPowerUpActivated;
+            PowerUps.Ended += OnPowerUpEnded;
+
             echo.Initialize(config, EchoHistory);
-            collectibles.Initialize(config, arena, EchoHistory, player, echo);
+            collectibles.Initialize(config, arena, EchoHistory, player, echo, PowerUps);
             collectibles.Collected += OnCollected;
             route.Initialize(config, EchoHistory);
             feedback.Initialize(this, gameCamera);
@@ -89,17 +122,22 @@ namespace EchoRun
             SetState(RunState.Menu);
         }
 
+        private void OnDestroy()
+        {
+            Time.timeScale = 1f;
+        }
+
         // Fixed per-frame order: move the player, advance the clock, record where the player is at that
-        // time, place the echo, check player/echo collision, then pickups and the route line. Each sample's
-        // timestamp matches its position, and collisions are swept over the frame's movement so nothing tunnels.
-        // Cosmetic feedback runs last, every frame, on unscaled time.
+        // time, place the echo, check player/echo collision, then pickups, power-up timers and the route line.
+        // Each sample's timestamp matches its position, and collisions are swept over the frame's movement so
+        // nothing tunnels. Cosmetic feedback runs last, every frame, on unscaled time.
         private void Update()
         {
-            TickGameplay(Time.deltaTime);
+            TickGameplay(Time.deltaTime, Time.unscaledDeltaTime);
             feedback.Tick(Time.unscaledDeltaTime);
         }
 
-        private void TickGameplay(float deltaTime)
+        private void TickGameplay(float deltaTime, float realDeltaTime)
         {
             Vector2 playerFrom = player.Position;
             Vector2 echoFrom = echo.Position;
@@ -113,7 +151,7 @@ namespace EchoRun
 
             ElapsedTime += deltaTime;
             EchoHistory.Record(ElapsedTime, player.Position);
-            echo.Tick(ElapsedTime);
+            echo.Tick(ElapsedTime, deltaTime, PowerUps.EchoFrozen);
 
             // An echo that only just became active has no meaningful previous position to sweep from.
             if (!echoWasActive)
@@ -121,24 +159,77 @@ namespace EchoRun
                 echoFrom = echo.Position;
             }
 
-            if (echoCollisionEnabled && echo.IsDangerous && CollisionMath.MovingWithin(playerFrom, player.Position, echoFrom, echo.Position, EchoHitDistance))
+            if (echoCollisionEnabled && echo.IsDangerous && !PowerUps.IsActive(PowerUpType.GhostEcho)
+                && CollisionMath.MovingWithin(playerFrom, player.Position, echoFrom, echo.Position, EchoHitDistance)
+                && !PowerUps.TryAbsorbHit())
             {
                 EndRun();
                 return;
             }
 
-            collectibles.Tick(ElapsedTime, playerFrom, echoFrom);
-            route.Tick(ElapsedTime);
+            collectibles.Tick(ElapsedTime, deltaTime, playerFrom, echoFrom);
+            PowerUps.Tick(realDeltaTime);
+            UpdateEffectVisuals();
+            route.Tick(ElapsedTime, echo.PlaybackTime);
         }
 
-        /// <summary>Centre distance below which the player and echo collide (both share the player's radius).</summary>
-        public float EchoHitDistance => Mathf.Max(0.01f, 2f * config.playerRadius - config.echoHitForgiveness);
+        private void UpdateEffectVisuals()
+        {
+            EchoVisualMode mode = EchoVisualMode.Normal;
+            if (PowerUps.IsActive(PowerUpType.EchoFreeze))
+            {
+                mode = EchoVisualMode.Frozen;
+            }
+            else if (PowerUps.IsActive(PowerUpType.GhostEcho))
+            {
+                mode = EchoVisualMode.Ghost;
+            }
+            else if (PowerUps.IsActive(PowerUpType.EchoAlly))
+            {
+                mode = EchoVisualMode.Ally;
+            }
+
+            echo.SetVisualMode(mode);
+            player.SetShieldVisual(PowerUps.HasShield, PowerUps.GraceRemaining > 0f);
+        }
 
         private void OnCollected(Collectible collectible, bool byEcho)
         {
-            if (State == RunState.Playing)
+            if (State != RunState.Playing)
             {
-                Score += collectibles.ScoreFor(collectible.Type);
+                return;
+            }
+
+            if (collectible.Type == CollectibleType.PowerUp)
+            {
+                PowerUps.Grant(collectible.PowerUp);
+                PickupCollected?.Invoke(collectible, byEcho, 0);
+                return;
+            }
+
+            int points = collectibles.ScoreFor(collectible.Type) * PowerUps.ScoreMultiplier;
+            Score += points;
+            if (collectible.Type == CollectibleType.EnergyCell)
+            {
+                PowerUps.AddMeterCell();
+            }
+
+            PickupCollected?.Invoke(collectible, byEcho, points);
+        }
+
+        private void OnPowerUpActivated(PowerUpType type)
+        {
+            if (type == PowerUpType.SlowTime)
+            {
+                Time.timeScale = config.slowTimeScale;
+            }
+        }
+
+        private void OnPowerUpEnded(PowerUpType type)
+        {
+            if (type == PowerUpType.SlowTime)
+            {
+                Time.timeScale = 1f;
             }
         }
 
@@ -175,6 +266,9 @@ namespace EchoRun
                 return;
             }
 
+            PowerUps.EndActive();
+            Time.timeScale = 1f;
+            RecordRunCompleted();
             SetState(RunState.GameOver);
         }
 
@@ -184,18 +278,46 @@ namespace EchoRun
             SetState(RunState.Menu);
         }
 
+        /// <summary>One power-up unlocks per completed run, in GameConfig.powerUpUnlockOrder. Saved locally.</summary>
+        private void RecordRunCompleted()
+        {
+            NewlyUnlocked = null;
+            if (!powerUpsEnabled)
+            {
+                return;
+            }
+
+            ProgressStore.RunsCompleted++;
+            int unlocked = ProgressStore.UnlockedPowerUps;
+            PowerUpType[] order = config.powerUpUnlockOrder;
+            if (order != null && unlocked < order.Length)
+            {
+                NewlyUnlocked = order[unlocked];
+                ProgressStore.UnlockedPowerUps = unlocked + 1;
+            }
+
+            ProgressStore.Save();
+        }
+
         private void ResetRun()
         {
             ElapsedTime = 0f;
             Score = 0;
+            Time.timeScale = 1f;
             Rect b = arena.Bounds;
             player.ResetTo(new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
             EchoHistory.Clear();
             echo.ResetEcho();
             route.Clear();
             route.SetVisibleSeconds(Difficulty.routeVisibleSeconds);
+
+            int orderLength = config.powerUpUnlockOrder != null ? config.powerUpUnlockOrder.Length : 0;
+            PowerUps.UnlockedCount = !powerUpsEnabled ? 0 : unlockAllPowerUps ? orderLength : ProgressStore.UnlockedPowerUps;
+            PowerUps.ResetForRun(Mathf.CeilToInt(config.shieldMeterCells * Difficulty.powerUpRarity));
+            UpdateEffectVisuals();
+
             runCount++;
-            collectibles.ResetSpawner(unchecked(Environment.TickCount + runCount * 7919));
+            collectibles.ResetSpawner(unchecked(Environment.TickCount + runCount * 7919), Difficulty.powerUpRarity);
         }
 
         private void SetState(RunState next)

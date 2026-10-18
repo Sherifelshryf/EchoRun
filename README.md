@@ -2,7 +2,7 @@
 
 A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing orb to collect energy. Five seconds later, your past movement replays as a physical **echo**. The echo can collect purple Resonance sparks for you, but touching it ends the run.
 
-> Status: **Phases 1–4 plus a readability pass are complete**: a full, readable run works (move, collect, the echo replays your visible route, a collision ends the run, restart), with three difficulties. Tutorial, settings, saving, audio and ads don't exist yet. See `BUILD_STATUS.md`.
+> Status: **Phases 1–4, a readability pass and power-ups are complete**: a full, readable run with three difficulties and seven power-ups that unlock one per run. Tutorial, settings, saving of best score and settings, audio and ads don't exist yet. See `BUILD_STATUS.md`.
 
 ## Requirements
 - Unity **6000.4.2f1** (Unity 6.4) via Unity Hub.
@@ -32,6 +32,8 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 | Echo | `EchoPlayback` | On the Echo prefab. Phases: Hidden → Incoming (cue) → Active (dangerous). |
 | Echo route line | `EchoRoute` | Mesh strip of the not-yet-replayed path; its visible length depends on difficulty. |
 | Feedback | `FeedbackController` | Bursts, score popups, spark ripples and the death flash. Cosmetic only, on unscaled time. |
+| Power-up rules | `PowerUpState` (plain C#), owned by `GameManager` | One timed power-up at a time, separate Shield, charge meter, unlock gating. |
+| Saved progress | `ProgressStore` | PlayerPrefs: unlocked power-ups, completed runs. |
 | Pickups | `Collectible`, `CollectibleSpawner` | Pooled. The spawner decides placement, who can collect, and value. |
 | Collision | `CollisionMath` (called by `GameManager`) | Swept circle tests. No physics engine. |
 | UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference. |
@@ -68,6 +70,27 @@ The part of your recorded path the echo hasn't replayed yet is drawn as a glowin
 | HARD | 1 s ahead of the echo, fading out |
 
 Choose on the main menu; the choice applies from the next run. Presets are in `GameConfig.difficulties` (name, `routeVisibleSeconds`, menu hint). The echo, pickups and walls are always fully visible.
+
+## Power-ups
+Designed with the developer in an interview (2026-10-19). All values live in `GameConfig` (Power-ups section).
+
+| Power-up | Effect | Duration | Source |
+|---|---|---|---|
+| SHIELD | Absorbs one echo hit, followed by 1.2 s of invulnerability to escape. Holds at most one charge | until hit | Charge meter: 8 energy cells (×1.4 Normal, ×1.8 Hard) |
+| ECHO FREEZE | The echo stops; afterwards it replays 1.5× faster until it is back to 5 s behind. It never jumps, and it never falls more than 4 s extra behind | 2.5 s | Arena orb |
+| GHOST ECHO | The echo is translucent and harmless | 3 s | Arena orb |
+| MAGNET | Energy cells within 3.5 units drift to you | 5 s | Arena orb |
+| SCORE x2 | All points doubled (popups show the doubled value) | 6 s | Arena orb |
+| ECHO ALLY | The echo (tinted green) also collects energy cells ("ECHO +10") | 5 s | Arena orb |
+| SLOW TIME | Everything, including the echo, runs at half speed (`Time.timeScale`, always restored) | 3 s | Arena orb |
+
+- **One timed power-up at a time:** a new one replaces the active one. The Shield is separate and coexists with them.
+- **Arena orbs** are diamond-shaped, so they can't be mistaken for the round echo or player. The first appears about 7 s into a run, then roughly every 12 s (±20%) on Easy. They're rarer on harder difficulties (`powerUpRarity` 1 / 1.4 / 1.8). Each orb lasts 7 s, blinks for its last 1.5 s, carries a floating name label, and is collected by the player only.
+- **Charge meter:** filled only by energy cells. It pauses ("SHIELD READY") while a shield is held, and is hidden until the Shield is unlocked.
+- **Gradual introduction:** the first run has no power-ups. Each finished run unlocks the next one, in `powerUpUnlockOrder` (Shield, Freeze, Ghost, Magnet, x2, Ally, Slow), and the game-over screen announces it. Progress is saved in PlayerPrefs.
+- **HUD:** row 2 shows the shield meter (left) and the active power-up with a draining bar (right). Durations are real seconds, unaffected by Slow Time.
+- **Ads:** no link to power-ups. To be decided in Phase 7.
+- **Debug toggles on the GameManager:** `unlockAllPowerUps`, `powerUpsEnabled`, `echoCollisionEnabled`. To replay the gradual introduction, clear progress (PlayerPrefs keys `echorun.powerups.unlocked` and `echorun.runs.completed`).
 
 ## Ads
 Not implemented yet (Phase 7). The game will compile and run with ads disabled.

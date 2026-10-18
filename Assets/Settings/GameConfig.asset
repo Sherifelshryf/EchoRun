@@ -16,7 +16,7 @@ MonoBehaviour:
   minHeightRatio: 1.2
   maxHeightRatio: 1.8
   borderThickness: 0.08
-  topReservedFraction: 0.1
+  topReservedFraction: 0.13
   bottomReservedFraction: 0.04
   sideMarginFraction: 0.04
   playerRadius: 0.275
@@ -30,15 +30,65 @@ MonoBehaviour:
   - name: EASY
     routeVisibleSeconds: 5
     description: Your whole route is shown
+    powerUpRarity: 1
   - name: NORMAL
     routeVisibleSeconds: 2.5
-    description: Route shown 2.5 s ahead of the echo
+    description: Route shown 2.5 s ahead of the echo, fewer power-ups
+    powerUpRarity: 1.4
   - name: HARD
     routeVisibleSeconds: 1
-    description: Route shown 1 s ahead of the echo
+    description: Route shown 1 s ahead of the echo, rare power-ups
+    powerUpRarity: 1.8
   routeWidth: 0.32
   routeAlpha: 0.7
   routeFadeSeconds: 0.7
+  powerUps:
+  - type: 0
+    displayName: SHIELD
+    description: Fill the energy meter to earn a shield that absorbs one echo hit.
+    duration: 0
+    color: {r: 0.85, g: 1, b: 1, a: 1}
+  - type: 1
+    displayName: ECHO FREEZE
+    description: Your echo stops, then hurries along your route to catch up.
+    duration: 2.5
+    color: {r: 0.55, g: 0.85, b: 1, a: 1}
+  - type: 2
+    displayName: GHOST ECHO
+    description: Your echo turns harmless for a few seconds.
+    duration: 3
+    color: {r: 0.9, g: 0.88, b: 1, a: 1}
+  - type: 4
+    displayName: MAGNET
+    description: Nearby energy drifts toward you.
+    duration: 5
+    color: {r: 1, g: 0.58, b: 0.25, a: 1}
+  - type: 5
+    displayName: SCORE x2
+    description: All points count double.
+    duration: 6
+    color: {r: 1, g: 0.4, b: 0.45, a: 1}
+  - type: 3
+    displayName: ECHO ALLY
+    description: Your echo collects energy for you.
+    duration: 5
+    color: {r: 0.45, g: 1, b: 0.6, a: 1}
+  - type: 6
+    displayName: SLOW TIME
+    description: Everything, including your echo, slows down.
+    duration: 3
+    color: {r: 0.35, g: 0.6, b: 1, a: 1}
+  powerUpUnlockOrder: 00000000010000000200000004000000050000000300000006000000
+  shieldMeterCells: 8
+  powerUpOrbInterval: 12
+  powerUpOrbLifetime: 7
+  powerUpOrbRadius: 0.28
+  shieldGraceSeconds: 1.2
+  freezeCatchUpRate: 1.5
+  maxEchoExtraLag: 4
+  magnetRadius: 3.5
+  magnetSpeed: 7
+  slowTimeScale: 0.5
   echoHitForgiveness: 0.08
   energyCellScore: 10
   energyCellRadius: 0.22

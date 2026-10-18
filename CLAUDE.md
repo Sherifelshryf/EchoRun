@@ -28,6 +28,7 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 - Unity batch mode (needs the Editor **closed** on this project):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -executeMethod EchoRun.EditorTools.GameSceneBuilder.BuildFromCommandLine -logFile Logs/batch_build.log -quit`
 - PlayMode tests that drive virtual input must derive from `GameInputTestFixture` (it caps them at 60 fps; uncapped batch frame rates break the Input System test clock) and should wait on observable state, not frame counts.
+- PlayMode tests that don't test power-ups set `game.PowerUpsEnabled = false` (random orbs make results non-deterministic). Saved progress is snapshotted and restored by `ProgressGuard`.
 - After visual changes, review `Logs/Previews/Run/*.png` (written by `RunCaptureTests` during the PlayMode run). Don't claim something "looks right" without looking.
 - Tests (Editor closed, no `-quit`): add `-runTests -testPlatform EditMode|PlayMode -testResults Logs/<platform>-results.xml` to the batch command. Tests live in `Assets/Tests/{EditMode,PlayMode}`.
 - Layout previews (Editor closed, without `-nographics`): `-executeMethod EchoRun.EditorTools.PreviewCapture.CaptureFromCommandLine`, then look at `Logs/Previews/*.png`.

@@ -142,6 +142,7 @@ MonoBehaviour:
   pulseAmount: 0.06
   pulseRate: 1.2
   appearDuration: 0.25
+  blinkSeconds: 1.5
 --- !u!1 &8821576692693871349
 GameObject:
   m_ObjectHideFlags: 0

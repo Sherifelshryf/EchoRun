@@ -20,6 +20,16 @@ namespace EchoRun
         [SerializeField] private float warningSeconds = 1.5f;
         [SerializeField] private float labelSeconds = 3.5f;
 
+        [Header("Power-ups")]
+        [Tooltip("Shield charge meter (hidden until the Shield is unlocked).")]
+        [SerializeField] private GameObject meterRoot;
+        [SerializeField] private Image meterFill;
+        [SerializeField] private Text meterLabel;
+        [Tooltip("Name and remaining time of the active timed power-up.")]
+        [SerializeField] private GameObject activeRoot;
+        [SerializeField] private Text activeName;
+        [SerializeField] private Image activeFill;
+
         [Header("Main menu")]
         [SerializeField] private GameObject menuPanel;
         [SerializeField] private Button playButton;
@@ -31,6 +41,8 @@ namespace EchoRun
         [SerializeField] private Text finalScoreText;
         [SerializeField] private Button restartButton;
         [SerializeField] private Button menuButton;
+        [Tooltip("Announces a power-up unlocked by the run that just ended.")]
+        [SerializeField] private Text unlockText;
         [Tooltip("Pause before the game over panel appears, so the impact is visible and a lifted finger can't hit Restart.")]
         [SerializeField] private float gameOverPanelDelay = 0.8f;
 
@@ -44,6 +56,11 @@ namespace EchoRun
         private string[] countdownTexts;
         private string warningText;
         private float gameOverAt;
+        private int shownMeterState = -1;
+        private bool shownActive;
+        private PowerUpType shownActiveType;
+        private string meterText;
+        private string meterReadyText;
 
         public void Initialize(GameManager gameManager, Camera cam)
         {
@@ -60,6 +77,9 @@ namespace EchoRun
             }
 
             warningText = "AVOID YOUR ECHO";
+            string shieldName = game.Config.GetPowerUp(PowerUpType.Shield).displayName;
+            meterText = shieldName;
+            meterReadyText = shieldName + " READY";
             echoLabel.text = "ECHO = YOU, " + game.Config.echoDelay.ToString("0.#") + " s AGO";
 
             game.StateChanged += OnStateChanged;
@@ -127,11 +147,21 @@ namespace EchoRun
             }
 
             UpdateEchoCues();
+            UpdatePowerUps();
 
             if (game.State == RunState.GameOver && !gameOverPanel.activeSelf
                 && Time.unscaledTime - gameOverAt >= gameOverPanelDelay)
             {
                 finalScoreText.text = "Score " + game.Score;
+                bool unlocked = game.NewlyUnlocked.HasValue;
+                unlockText.gameObject.SetActive(unlocked);
+                if (unlocked)
+                {
+                    PowerUpDefinition definition = game.Config.GetPowerUp(game.NewlyUnlocked.Value);
+                    unlockText.text = "NEW POWER-UP: " + definition.displayName + "\n" + definition.description;
+                    unlockText.color = definition.color;
+                }
+
                 gameOverPanel.SetActive(true);
             }
         }
@@ -183,6 +213,49 @@ namespace EchoRun
             }
         }
 
+        private void UpdatePowerUps()
+        {
+            PowerUpState p = game.PowerUps;
+            bool showMeter = game.State != RunState.Menu && p.IsUnlocked(PowerUpType.Shield);
+            if (meterRoot.activeSelf != showMeter)
+            {
+                meterRoot.SetActive(showMeter);
+            }
+
+            if (showMeter)
+            {
+                meterFill.fillAmount = p.HasShield ? 1f : (float)p.MeterCells / p.MeterTarget;
+                int state = p.HasShield ? 1 : 0;
+                if (state != shownMeterState)
+                {
+                    shownMeterState = state;
+                    meterLabel.text = p.HasShield ? meterReadyText : meterText;
+                }
+            }
+
+            bool showActive = game.State == RunState.Playing && p.HasActive;
+            if (activeRoot.activeSelf != showActive)
+            {
+                activeRoot.SetActive(showActive);
+            }
+
+            if (showActive)
+            {
+                if (!shownActive || shownActiveType != p.Active)
+                {
+                    PowerUpDefinition definition = game.Config.GetPowerUp(p.Active);
+                    activeName.text = definition.displayName;
+                    activeName.color = definition.color;
+                    activeFill.color = definition.color;
+                    shownActiveType = p.Active;
+                }
+
+                activeFill.fillAmount = p.Duration > 0f ? Mathf.Clamp01(p.Remaining / p.Duration) : 0f;
+            }
+
+            shownActive = showActive;
+        }
+
         private void OnStateChanged(RunState state)
         {
             menuPanel.SetActive(state == RunState.Menu);
@@ -190,6 +263,7 @@ namespace EchoRun
             gameOverPanel.SetActive(false);
             gameOverAt = Time.unscaledTime;
             shownBanner = -1;
+            shownMeterState = -1;
         }
 
         private void OnDifficultyChanged(int index)

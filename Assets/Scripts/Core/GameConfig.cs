@@ -15,15 +15,19 @@ namespace EchoRun
         [Tooltip("One-line explanation shown on the menu.")]
         public string description = "";
 
+        [Tooltip("Multiplies the arena power-up orb interval and the Shield meter cost. Higher = rarer.")]
+        [Min(0.1f)] public float powerUpRarity = 1f;
+
         public DifficultySetting()
         {
         }
 
-        public DifficultySetting(string name, float routeVisibleSeconds, string description)
+        public DifficultySetting(string name, float routeVisibleSeconds, string description, float powerUpRarity)
         {
             this.name = name;
             this.routeVisibleSeconds = routeVisibleSeconds;
             this.description = description;
+            this.powerUpRarity = powerUpRarity;
         }
     }
 
@@ -48,7 +52,7 @@ namespace EchoRun
 
         [Header("Screen reservations (fraction of screen size, inside the safe area)")]
         [Tooltip("Band at the top of the screen kept free for the HUD.")]
-        [Range(0f, 0.4f)] public float topReservedFraction = 0.1f;
+        [Range(0f, 0.4f)] public float topReservedFraction = 0.13f;
 
         [Range(0f, 0.4f)] public float bottomReservedFraction = 0.04f;
 
@@ -81,9 +85,9 @@ namespace EchoRun
         [Tooltip("Ordered easiest first. The menu shows one button per entry.")]
         public DifficultySetting[] difficulties =
         {
-            new DifficultySetting("EASY", 5f, "Your whole route is shown"),
-            new DifficultySetting("NORMAL", 2.5f, "Route shown 2.5 s ahead of the echo"),
-            new DifficultySetting("HARD", 1f, "Route shown 1 s ahead of the echo"),
+            new DifficultySetting("EASY", 5f, "Your whole route is shown", 1f),
+            new DifficultySetting("NORMAL", 2.5f, "Route shown 2.5 s ahead of the echo, fewer power-ups", 1.4f),
+            new DifficultySetting("HARD", 1f, "Route shown 1 s ahead of the echo, rare power-ups", 1.8f),
         };
 
         [Header("Echo route line")]
@@ -91,6 +95,41 @@ namespace EchoRun
         [Range(0f, 1f)] public float routeAlpha = 0.7f;
         [Tooltip("On harder difficulties the route fades out over this many seconds instead of ending abruptly.")]
         [Min(0.01f)] public float routeFadeSeconds = 0.7f;
+
+        [Header("Power-ups")]
+        public PowerUpDefinition[] powerUps =
+        {
+            new PowerUpDefinition(PowerUpType.Shield, "SHIELD", "Fill the energy meter to earn a shield that absorbs one echo hit.", 0f, new Color(0.85f, 1f, 1f, 1f)),
+            new PowerUpDefinition(PowerUpType.EchoFreeze, "ECHO FREEZE", "Your echo stops, then hurries along your route to catch up.", 2.5f, new Color(0.55f, 0.85f, 1f, 1f)),
+            new PowerUpDefinition(PowerUpType.GhostEcho, "GHOST ECHO", "Your echo turns harmless for a few seconds.", 3f, new Color(0.9f, 0.88f, 1f, 1f)),
+            new PowerUpDefinition(PowerUpType.Magnet, "MAGNET", "Nearby energy drifts toward you.", 5f, new Color(1f, 0.58f, 0.25f, 1f)),
+            new PowerUpDefinition(PowerUpType.ScoreDouble, "SCORE x2", "All points count double.", 6f, new Color(1f, 0.4f, 0.45f, 1f)),
+            new PowerUpDefinition(PowerUpType.EchoAlly, "ECHO ALLY", "Your echo collects energy for you.", 5f, new Color(0.45f, 1f, 0.6f, 1f)),
+            new PowerUpDefinition(PowerUpType.SlowTime, "SLOW TIME", "Everything, including your echo, slows down.", 3f, new Color(0.35f, 0.6f, 1f, 1f)),
+        };
+
+        [Tooltip("One power-up unlocks per completed run, in this order. The first run has none.")]
+        public PowerUpType[] powerUpUnlockOrder =
+        {
+            PowerUpType.Shield, PowerUpType.EchoFreeze, PowerUpType.GhostEcho, PowerUpType.Magnet,
+            PowerUpType.ScoreDouble, PowerUpType.EchoAlly, PowerUpType.SlowTime,
+        };
+
+        [Tooltip("Energy cells needed to earn a Shield on Easy (multiplied by the difficulty's power-up rarity).")]
+        [Min(1)] public int shieldMeterCells = 8;
+        [Tooltip("Seconds between arena power-up orbs on Easy (multiplied by the difficulty's power-up rarity).")]
+        [Min(1f)] public float powerUpOrbInterval = 12f;
+        [Min(1f)] public float powerUpOrbLifetime = 7f;
+        [Min(0.05f)] public float powerUpOrbRadius = 0.28f;
+        [Tooltip("Seconds of invulnerability after the shield absorbs a hit.")]
+        [Min(0f)] public float shieldGraceSeconds = 1.2f;
+        [Tooltip("Speed multiplier the echo uses to catch up after Echo Freeze.")]
+        [Min(1.05f)] public float freezeCatchUpRate = 1.5f;
+        [Tooltip("The echo never falls further behind than echoDelay plus this many seconds.")]
+        [Min(0f)] public float maxEchoExtraLag = 4f;
+        [Min(0f)] public float magnetRadius = 3.5f;
+        [Min(0f)] public float magnetSpeed = 7f;
+        [Range(0.1f, 1f)] public float slowTimeScale = 0.5f;
 
         [Header("Echo collision")]
         [Tooltip("How much the player and echo circles may overlap before it counts as a hit (world units). Makes grazes forgiving.")]
@@ -131,11 +170,27 @@ namespace EchoRun
         public Color energyCellColor = new Color(1f, 0.82f, 0.3f, 1f);
         public Color resonanceSparkColor = new Color(1f, 0.38f, 0.84f, 1f);
 
+        public PowerUpDefinition GetPowerUp(PowerUpType type)
+        {
+            if (powerUps != null)
+            {
+                foreach (PowerUpDefinition definition in powerUps)
+                {
+                    if (definition.type == type)
+                    {
+                        return definition;
+                    }
+                }
+            }
+
+            return new PowerUpDefinition(type, type.ToString().ToUpperInvariant(), "", 3f, Color.white);
+        }
+
         public DifficultySetting GetDifficulty(int index)
         {
             if (difficulties == null || difficulties.Length == 0)
             {
-                return new DifficultySetting("EASY", echoDelay, "");
+                return new DifficultySetting("EASY", echoDelay, "", 1f);
             }
 
             return difficulties[Mathf.Clamp(index, 0, difficulties.Length - 1)];
