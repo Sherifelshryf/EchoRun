@@ -20,7 +20,7 @@ namespace EchoRun
         [SerializeField] private Camera gameCamera;
         [SerializeField] private Arena arena;
         [SerializeField] private HUDController hud;
-        [SerializeField] private Transform player;
+        [SerializeField] private PlayerController player;
 
         [Tooltip("Where the player starts each run, as a fraction of arena height measured from the bottom edge.")]
         [Range(0f, 1f)] [SerializeField] private float playerStartHeight = 0.3f;
@@ -30,6 +30,7 @@ namespace EchoRun
         public int Score { get; private set; }
         public GameConfig Config => config;
         public Arena Arena => arena;
+        public PlayerController Player => player;
 
         public event Action<RunState> StateChanged;
 
@@ -44,6 +45,7 @@ namespace EchoRun
 
             gameCamera.backgroundColor = config.backgroundColor;
             arena.Initialize(config, gameCamera);
+            player.Initialize(config, arena, gameCamera);
             ResetRun();
             hud.Initialize(this);
             SetState(RunState.Menu);
@@ -90,12 +92,13 @@ namespace EchoRun
             ElapsedTime = 0f;
             Score = 0;
             Rect b = arena.Bounds;
-            player.position = new Vector3(b.center.x, b.yMin + b.height * playerStartHeight, 0f);
+            player.ResetTo(new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
         }
 
         private void SetState(RunState next)
         {
             State = next;
+            player.SetControlEnabled(next == RunState.Playing);
             StateChanged?.Invoke(next);
         }
     }

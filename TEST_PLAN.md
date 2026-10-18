@@ -11,16 +11,18 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | Game.unity opens without errors and shows the arena, player, echo placeholder and menu (Phase 1 gate) | Passed | 2026-10-19 | PlayMode smoke tests load the scene with no logged errors or warnings, and the previews show correct rendering. Not checked in the interactive Editor Game view. |
 | Layout previews look correct at 16:9, 20:9 and 16:10 | Passed | 2026-10-19 | `PreviewCapture`: 1080x1920, 1080x2400, 1440x3200, 1200x1920, menu and play states, inspected visually. The first capture showed square orbs, a capture-tool warm-up artifact that is now fixed. Note: on 20:9 the arena reaches its 1.8× height cap, which leaves empty bands above and below it (tuning question). |
 | EditMode tests: `ArenaLayoutTests` (10 cases) | Passed | 2026-10-19 | 10/10. Width fixed, height clamped, arena inside the usable viewport, safe-area inset respected, centred on origin. |
+| EditMode tests: `MovementMathTests` (5 cases) | Passed | 2026-10-19 | 5/5. Speed cap, no overshoot, zero/negative dt, same result at 30 and 144 fps. The first run failed because of a test bug (0.25 s isn't a whole number of 30 fps frames); fixed by using frame-aligned durations. |
 | PlayMode tests: `GameSceneSmokeTests` (3) | Passed | 2026-10-19 | 3/3. Starts in Menu with HUD hidden; PLAY starts the run and the timer advances; `EndRun` takes effect once and freezes the timer; restart resets time and score. |
+| PlayMode tests: `PlayerMovementTests` (5, virtual devices via `InputTestFixture`) | Passed | 2026-10-19 | 5/5. The first run failed because of a test bug (it pressed off-screen, where UI raycasts never hit); fixed by pressing inside the arena. |
 | Android build (.aab) | Not run | | Blocked: Android Build Support isn't installed. |
 
 ## Core functional tests (brief §10)
 | Test | Status | Notes |
 |---|---|---|
-| Player can move using mouse drag in Editor | Not run | Phase 2 |
-| Player can move using touch on Android | Not run | Phase 2, needs a device |
-| Player remains inside arena boundaries | Not run | Phase 2 |
-| UI taps do not unexpectedly steer the player | Not run | Phase 2 |
+| Player can move using mouse drag in Editor | Passed (automated) | 2026-10-19. A virtual mouse through the real Input System path steers the orb to the pointer. Not hand-tested for feel yet. |
+| Player can move using touch on Android | Not run | Needs a device. A virtual touchscreen in the Editor passes (`TouchDragSteersTowardFinger`). |
+| Player remains inside arena boundaries | Passed (automated) | 2026-10-19. Dragging past the top-right corner stops at the edge, inset by the player radius. |
+| UI taps do not unexpectedly steer the player | Passed (automated) | 2026-10-19. A press that begins over a raycast-target UI element never steers, even after the UI disappears. A finger still held from the PLAY tap doesn't steer until it is pressed again. |
 | Echo activates only after the configured delay | Not run | Phase 3 |
 | Echo follows the previous path at the expected delay | Not run | Phase 3 |
 | Echo interpolation works at varying frame rates | Not run | Phase 3 |
@@ -29,7 +31,7 @@ Status values: `Not run`, `Passed`, `Failed`. A test is only marked `Passed` aft
 | Resonance spark is collected by echo, not player | Not run | Phase 4 |
 | Resonance spark awards score exactly once | Not run | Phase 4 |
 | Player/echo collision ends the run exactly once | Not run | Phase 4. `GameManager.EndRun` is already single-shot (PlayMode test); the collision trigger doesn't exist yet. |
-| Game-over state stops movement, spawners, and score timers | Not run | Phase 4 |
+| Game-over state stops movement, spawners, and score timers | Not run | Movement and timer stop at game over (automated, 2026-10-19). Spawners and score arrive in Phase 4. |
 | Restart resets player, echo, history, pickups, timers, score, and collision state | Not run | Phase 4 |
 | Best score persists across app restart | Not run | Phase 5 |
 | Settings persist correctly | Not run | Phase 5 |

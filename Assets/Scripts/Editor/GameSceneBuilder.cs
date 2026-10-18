@@ -32,8 +32,6 @@ namespace EchoRun.EditorTools
         private const int EchoOrder = 5;
         private const int PlayerOrder = 10;
 
-        private const float PlayerDiameter = 0.55f;
-        private const float EchoDiameter = 0.55f;
 
         // Used for the edit-time preview layout and as the CanvasScaler reference resolution.
         private static readonly Vector2 ReferenceResolution = new Vector2(1080f, 1920f);
@@ -85,8 +83,12 @@ namespace EchoRun.EditorTools
             SpriteSet sprites = GenerateSprites();
             Material material = LoadOrCreateMaterial();
 
-            GameObject playerPrefab = SavePrefab(CreateOrb("Player", config.playerColor, PlayerOrder, PlayerDiameter, 0.35f, sprites, material));
-            GameObject echoPrefab = SavePrefab(CreateOrb("Echo", config.echoColor, EchoOrder, EchoDiameter, 0.5f, sprites, material));
+            float orbDiameter = config.playerRadius * 2f;
+            GameObject playerSource = CreateOrb("Player", config.playerColor, PlayerOrder, orbDiameter, 0.35f, sprites, material);
+            playerSource.AddComponent<PlayerController>();
+            GameObject playerPrefab = SavePrefab(playerSource);
+            // The echo replays the player's path, so it shares the player's size.
+            GameObject echoPrefab = SavePrefab(CreateOrb("Echo", config.echoColor, EchoOrder, orbDiameter, 0.5f, sprites, material));
 
             Camera cam = CreateCamera(config);
             Arena arena = CreateArena(config, sprites, material);
@@ -111,7 +113,7 @@ namespace EchoRun.EditorTools
                 ("gameCamera", cam),
                 ("arena", arena),
                 ("hud", hud),
-                ("player", player.transform));
+                ("player", player.GetComponent<PlayerController>()));
 
             ValidateReferences(manager);
             ValidateReferences(arena);
@@ -180,6 +182,11 @@ namespace EchoRun.EditorTools
             {
                 config = ScriptableObject.CreateInstance<GameConfig>();
                 AssetDatabase.CreateAsset(config, ConfigPath);
+            }
+            else
+            {
+                // Re-save so fields added in newer code are written with their defaults; existing values are kept.
+                EditorUtility.SetDirty(config);
             }
 
             return config;

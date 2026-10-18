@@ -1,0 +1,122 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+
+namespace EchoRun
+{
+    /// <summary>
+    /// Drag-to-steer movement: while a press is held, the orb moves toward the pointer (touch or mouse),
+    /// clamped to the arena. Presses that begin over UI never steer.
+    /// </summary>
+    public class PlayerController : MonoBehaviour
+    {
+        private readonly List<RaycastResult> uiHits = new List<RaycastResult>();
+        private PointerEventData uiPointerData;
+        private EventSystem uiPointerEventSystem;
+
+        private GameConfig config;
+        private Arena arena;
+        private Camera gameCamera;
+        private bool controlEnabled;
+        private bool pointerWasPressed;
+        private bool steering;
+
+        public Vector2 Position => transform.position;
+        public float Radius => config.playerRadius;
+
+        /// <summary>True while a valid (non-UI) press is steering the orb.</summary>
+        public bool IsSteering => steering;
+
+        public void Initialize(GameConfig gameConfig, Arena gameArena, Camera cam)
+        {
+            config = gameConfig;
+            arena = gameArena;
+            gameCamera = cam;
+            arena.LayoutChanged += OnArenaLayoutChanged;
+        }
+
+        private void OnDestroy()
+        {
+            if (arena != null)
+            {
+                arena.LayoutChanged -= OnArenaLayoutChanged;
+            }
+        }
+
+        /// <summary>Enables or disables steering. Any press in progress stops steering until it is released.</summary>
+        public void SetControlEnabled(bool enabled)
+        {
+            controlEnabled = enabled;
+            steering = false;
+        }
+
+        public void ResetTo(Vector2 position)
+        {
+            steering = false;
+            transform.position = arena.Clamp(position, Radius);
+        }
+
+        private void Update()
+        {
+            if (config == null)
+            {
+                return;
+            }
+
+            // Track press edges ourselves (even while disabled) so a press that was already held
+            // when control became enabled - such as the tap on PLAY - never starts steering.
+            Pointer pointer = Pointer.current;
+            bool pressed = pointer != null && pointer.press.isPressed;
+            bool pressBegan = pressed && !pointerWasPressed;
+            pointerWasPressed = pressed;
+
+            if (!controlEnabled || !pressed)
+            {
+                steering = false;
+                return;
+            }
+
+            Vector2 screenPosition = pointer.position.ReadValue();
+            if (pressBegan)
+            {
+                steering = !IsOverUI(screenPosition);
+            }
+
+            if (!steering)
+            {
+                return;
+            }
+
+            Vector2 target = gameCamera.ScreenToWorldPoint(screenPosition);
+            Vector2 next = MovementMath.Step(Position, target, config.playerMaxSpeed, config.playerFollowSharpness, Time.deltaTime);
+            transform.position = arena.Clamp(next, Radius);
+        }
+
+        private bool IsOverUI(Vector2 screenPosition)
+        {
+            EventSystem eventSystem = EventSystem.current;
+            if (eventSystem == null)
+            {
+                return false;
+            }
+
+            if (uiPointerData == null || uiPointerEventSystem != eventSystem)
+            {
+                uiPointerData = new PointerEventData(eventSystem);
+                uiPointerEventSystem = eventSystem;
+            }
+
+            uiPointerData.Reset();
+            uiPointerData.position = screenPosition;
+            uiHits.Clear();
+            eventSystem.RaycastAll(uiPointerData, uiHits);
+            return uiHits.Count > 0;
+        }
+
+        private void OnArenaLayoutChanged(Rect bounds)
+        {
+            transform.position = arena.Clamp(Position, Radius);
+        }
+    }
+}

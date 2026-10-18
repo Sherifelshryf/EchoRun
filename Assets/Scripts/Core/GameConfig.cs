@@ -29,6 +29,16 @@ namespace EchoRun
 
         [Range(0f, 0.2f)] public float sideMarginFraction = 0.04f;
 
+        [Header("Player movement")]
+        [Tooltip("Radius used for arena clamping and (later) collisions. The orb's visual size matches it.")]
+        [Min(0.05f)] public float playerRadius = 0.275f;
+
+        [Tooltip("Top speed in world units per second while steering toward the finger.")]
+        [Min(0.1f)] public float playerMaxSpeed = 14f;
+
+        [Tooltip("How quickly the orb closes the gap to the finger when near it (per second). Higher feels snappier.")]
+        [Min(0.1f)] public float playerFollowSharpness = 18f;
+
         [Header("Palette")]
         public Color backgroundColor = new Color(0.027f, 0.035f, 0.075f, 1f);
         public Color arenaFloorColor = new Color(0.047f, 0.066f, 0.13f, 1f);

@@ -130,6 +130,11 @@ def main():
     if tests and ok_editor_runtime:
         refs = dict(editor_refs)
         refs["EchoRun"] = runtime_dll
+        # Test-only package assemblies that the generated csproj files don't reference.
+        for name in ["Unity.InputSystem.TestFramework"]:
+            dll = os.path.join(ROOT, "Library", "ScriptAssemblies", name + ".dll")
+            if os.path.exists(dll):
+                refs[name] = dll
         ok_tests, _ = build("tests", "EchoRun.Tests", tests, editor_defines, refs)
 
     sys.exit(0 if ok_editor_runtime and ok_player and ok_editor and ok_tests else 1)

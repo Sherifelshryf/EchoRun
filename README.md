@@ -2,7 +2,7 @@
 
 A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing orb to collect energy. Five seconds later, your past movement replays as a physical **echo**. The echo can collect purple Resonance sparks for you, but touching it ends the run.
 
-> Status: **Phase 1 (project foundation) is complete.** Movement, echo playback, pickups, saving, audio and ads don't exist yet. See `BUILD_STATUS.md`.
+> Status: **Phases 1–2 are complete** (foundation, player movement). Echo playback, pickups, saving, audio and ads don't exist yet. See `BUILD_STATUS.md`.
 
 ## Requirements
 - Unity **6000.4.2f1** (Unity 6.4) via Unity Hub.
@@ -16,8 +16,10 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 4. In the Game view, choose a portrait resolution (for example 1080x1920), then press Play and click **PLAY**.
 
 ## Controls
-- Android: drag a finger and the orb steers toward it. *(Phase 2)*
-- Editor: drag with the mouse for the same behaviour. *(Phase 2)*
+- Android: hold and drag a finger, and the orb steers toward it. Lift the finger and the orb stops.
+- Editor: hold the left mouse button and drag, with the same behaviour. The Device Simulator's touch also works.
+- Movement uses a frame-rate independent ease toward the pointer, capped at a top speed, and is clamped to the arena. Tune `playerMaxSpeed`, `playerFollowSharpness` and `playerRadius` in `GameConfig`.
+- A press that **begins** over interactive UI (any raycast-target graphic) never steers. A press that was already held when the run started (the PLAY tap) is ignored until it's released.
 - The project uses the **Input System package only** (Player Settings ▸ Active Input Handling = Input System). UI input runs through `InputSystemUIInputModule` with its default UI actions.
 
 ## How it's put together
@@ -25,6 +27,7 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 |---|---|---|
 | Run state, score, timer, init order | `GameManager` | `Menu → Playing → GameOver`. `EndRun()` only takes effect once. |
 | Arena size and camera framing | `Arena` + `ArenaLayout` | The arena width is fixed at 8 world units. Its height adapts to the aspect ratio (1.2×–1.8× the width), inside the safe area and below the HUD band. |
+| Player input and movement | `PlayerController` + `MovementMath` | Polls `Pointer.current` (mouse or primary touch). No physics yet. |
 | UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference. |
 | Tuning | `Assets/Settings/GameConfig.asset` | Created once by the builder and never overwritten. |
 | Scene generation | `Editor/GameSceneBuilder` | Reproducible. Rebuilding replaces manual scene edits. |
