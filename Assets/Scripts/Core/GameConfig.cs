@@ -170,6 +170,14 @@ namespace EchoRun
         public Color energyCellColor = new Color(1f, 0.82f, 0.3f, 1f);
         public Color resonanceSparkColor = new Color(1f, 0.38f, 0.84f, 1f);
 
+        [Header("Echo power-up looks")]
+        [Tooltip("Ghost Echo: a pale, passive colour so it reads as harmless (no violet, no glow).")]
+        public Color echoGhostColor = new Color(0.86f, 0.9f, 0.95f, 1f);
+        [Tooltip("Echo Freeze: icy core and glow (the violet ring stays: still dangerous).")]
+        public Color echoFrozenColor = new Color(0.78f, 0.93f, 1f, 1f);
+        [Tooltip("Ghost Echo flashes back to its dangerous colour this many seconds before it ends.")]
+        [Min(0f)] public float ghostEndWarningSeconds = 0.75f;
+
         public PowerUpDefinition GetPowerUp(PowerUpType type)
         {
             if (powerUps != null)

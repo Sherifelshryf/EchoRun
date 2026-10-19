@@ -65,6 +65,15 @@
 - **Ads:** decide in Phase 7.
 - **Unlocking:** introduced gradually, one per finished run.
 
+## Echo looks per power-up (playtest 3 request)
+Feedback: "the power-ups are nice… when I get anything that affects the echo, I want the echo's color to change; ghost echo should turn a passive color so I realize it won't harm me."
+- Visual language: **the violet ring means dangerous.** Ghost is the only state that removes it: a pale grey-white ring, a faint core, no glow and no flicker. In its last 0.75 s it flashes back to violet as a warning. Frozen keeps the violet ring with an icy core and glow. Ally keeps the violet ring with a gold (energy-coloured) core and glow.
+- The label under the echo names the effect ("HARMLESS", "FROZEN", "COLLECTING ENERGY") while it lasts, and a ring burst in the new colour marks each change.
+- Code: `EchoPlayback.ApplyLook` (per-mode ring, core and glow colours), `SetVisualMode(mode, endingSoon)`, and `AccentColor`/`ShellColor`. `GameManager` passes the ghost-ending warning. `HUDController` shows the mode labels and `FeedbackController` the mode-change burst. `GameConfig` gains `echoGhostColor`, `echoFrozenColor` and `ghostEndWarningSeconds`.
+- Test: `PowerUpTests.EchoChangesItsLookForEachPowerUpThatAffectsIt`.
+- Results (2026-10-19): batch rebuild passed; EditMode 47/47; full PlayMode 33/34. The one failure, `EchoFreezeStopsTheEchoThenItCatchesUpWithoutJumping`, was a **test** issue: the moving player picked up a random arena orb, and the new power-up correctly replaced Echo Freeze (it lasted 1.38 s instead of 2.5 s). The test now clears arena orbs while it times the freeze. After that, the `PowerUpTests` class passed 11/11 (only that test file changed after the full run).
+- Screenshots reviewed: the Ghost echo reads as a pale, passive ring labelled HARMLESS; Freeze and Ally keep the violet ring with icy and gold cores labelled FROZEN and COLLECTING ENERGY.
+
 ## Power-ups (4.6): completed work
 - `PowerUpTypes` (enum and definitions in `GameConfig`), `PowerUpState` (plain C# rules), `ProgressStore` (PlayerPrefs).
 - `EchoPlayback` now keeps its own **playback clock**, so Freeze stops it and catch-up is a smooth speed-up. Lag is capped (`maxEchoExtraLag` 4 s), and the history buffer covers delay + cap + 1 s. It has visual modes for frozen (ice blue), ghost (faint) and ally (green). `EchoRoute` and spark placement follow the echo's playback time, so the route and sparks stay correct after a freeze. Easy shows the whole route even when the echo lags.

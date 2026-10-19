@@ -55,6 +55,8 @@ namespace EchoRun
         private int shownBanner = -1;
         private string[] countdownTexts;
         private string warningText;
+        private string introLabelText;
+        private int shownLabel = -1;
         private float gameOverAt;
         private int shownMeterState = -1;
         private bool shownActive;
@@ -80,7 +82,7 @@ namespace EchoRun
             string shieldName = game.Config.GetPowerUp(PowerUpType.Shield).displayName;
             meterText = shieldName;
             meterReadyText = shieldName + " READY";
-            echoLabel.text = "ECHO = YOU, " + game.Config.echoDelay.ToString("0.#") + " s AGO";
+            introLabelText = "ECHO = YOU, " + game.Config.echoDelay.ToString("0.#") + " s AGO";
 
             game.StateChanged += OnStateChanged;
             game.DifficultyChanged += OnDifficultyChanged;
@@ -197,11 +199,29 @@ namespace EchoRun
                 }
             }
 
-            bool showLabel = playing && game.Echo.Phase == EchoPhase.Active && t < delay + labelSeconds;
+            // Label under the echo: what a power-up did to it while that lasts, otherwise a short intro when it appears.
+            EchoPlayback echo = game.Echo;
+            int label = -1;
+            if (playing && echo.Phase == EchoPhase.Active)
+            {
+                label = echo.VisualMode != EchoVisualMode.Normal ? (int)echo.VisualMode
+                    : t < delay + labelSeconds ? (int)EchoVisualMode.Normal
+                    : -1;
+            }
+
+            bool showLabel = label >= 0;
             if (echoLabel.gameObject.activeSelf != showLabel)
             {
                 echoLabel.gameObject.SetActive(showLabel);
             }
+
+            if (showLabel && label != shownLabel)
+            {
+                echoLabel.text = LabelText((EchoVisualMode)label);
+                echoLabel.color = echo.AccentColor;
+            }
+
+            shownLabel = label;
 
             if (showLabel)
             {
@@ -256,6 +276,21 @@ namespace EchoRun
             shownActive = showActive;
         }
 
+        private string LabelText(EchoVisualMode mode)
+        {
+            switch (mode)
+            {
+                case EchoVisualMode.Ghost:
+                    return "HARMLESS";
+                case EchoVisualMode.Frozen:
+                    return "FROZEN";
+                case EchoVisualMode.Ally:
+                    return "COLLECTING ENERGY";
+                default:
+                    return introLabelText;
+            }
+        }
+
         private void OnStateChanged(RunState state)
         {
             menuPanel.SetActive(state == RunState.Menu);
@@ -264,6 +299,7 @@ namespace EchoRun
             gameOverAt = Time.unscaledTime;
             shownBanner = -1;
             shownMeterState = -1;
+            shownLabel = -1;
         }
 
         private void OnDifficultyChanged(int index)

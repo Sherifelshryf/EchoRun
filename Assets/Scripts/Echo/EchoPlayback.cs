@@ -54,8 +54,16 @@ namespace EchoRun
         private Vector3 cueBaseScale;
 
         private EchoVisualMode visualMode;
+        private bool modeEndingSoon;
 
         public EchoPhase Phase { get; private set; } = EchoPhase.Hidden;
+        public EchoVisualMode VisualMode => visualMode;
+
+        /// <summary>Current ring colour (violet = dangerous, pale = harmless). Exposed for tests.</summary>
+        public Color ShellColor => shell.color;
+
+        /// <summary>The signature colour of the current mode (used for bursts and labels).</summary>
+        public Color AccentColor => Accent(visualMode);
         public Vector2 Position => transform.position;
 
         /// <summary>Path time the echo is replaying (run time minus the delay, minus any freeze lag).</summary>
@@ -86,11 +94,14 @@ namespace EchoRun
         {
             PlaybackTime = -config.echoDelay;
             visualMode = EchoVisualMode.Normal;
+            modeEndingSoon = false;
             SetPhase(EchoPhase.Hidden);
         }
 
-        public void SetVisualMode(EchoVisualMode mode)
+        /// <param name="endingSoon">True near the end of Ghost Echo: the echo flashes back to its dangerous look.</param>
+        public void SetVisualMode(EchoVisualMode mode, bool endingSoon)
         {
+            modeEndingSoon = endingSoon;
             if (mode == visualMode)
             {
                 return;
@@ -141,27 +152,65 @@ namespace EchoRun
             }
             else if (Phase == EchoPhase.Active)
             {
-                float flicker = visualMode == EchoVisualMode.Frozen ? 1f : 0.7f + 0.3f * Mathf.Sin(runTime * flickerRate * 2f * Mathf.PI);
-                Color c = ModeColor(bodyColor);
-                c.a *= flicker;
-                body.color = c;
+                // Near the end of Ghost Echo, alternate with the dangerous look as a warning.
+                EchoVisualMode shown = visualMode == EchoVisualMode.Ghost && modeEndingSoon && Mathf.Repeat(runTime * 6f, 1f) < 0.5f
+                    ? EchoVisualMode.Normal
+                    : visualMode;
+                ApplyLook(shown, runTime);
             }
         }
 
-        // Tint and fade the echo to show power-up effects on it.
-        private Color ModeColor(Color baseColor)
+        // Visual language: the violet ring means "can hurt you"; only Ghost replaces it (pale, no glow).
+        // The core and glow show the effect: icy for Freeze, gold (energy) for Ally.
+        private void ApplyLook(EchoVisualMode mode, float runTime)
         {
-            switch (visualMode)
+            float flicker = mode == EchoVisualMode.Normal || mode == EchoVisualMode.Ally
+                ? 0.7f + 0.3f * Mathf.Sin(runTime * flickerRate * 2f * Mathf.PI)
+                : 1f;
+            switch (mode)
             {
-                case EchoVisualMode.Frozen:
-                    return new Color(0.55f, 0.85f, 1f, baseColor.a);
                 case EchoVisualMode.Ghost:
-                    return new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * 0.3f);
+                    shell.color = WithAlpha(config.echoGhostColor, 0.6f);
+                    body.color = WithAlpha(config.echoGhostColor, 0.25f);
+                    glow.color = WithAlpha(config.echoGhostColor, 0f);
+                    break;
+                case EchoVisualMode.Frozen:
+                    shell.color = shellColor;
+                    body.color = WithAlpha(config.echoFrozenColor, 0.95f);
+                    glow.color = WithAlpha(config.echoFrozenColor, 0.55f);
+                    break;
                 case EchoVisualMode.Ally:
-                    return new Color(0.45f, 1f, 0.6f, baseColor.a);
+                    shell.color = shellColor;
+                    body.color = WithAlpha(config.energyCellColor, 0.9f * flicker);
+                    glow.color = WithAlpha(config.energyCellColor, 0.5f);
+                    break;
                 default:
-                    return baseColor;
+                    shell.color = shellColor;
+                    body.color = WithAlpha(bodyColor, bodyColor.a * flicker);
+                    glow.color = glowColor;
+                    break;
             }
+        }
+
+        private Color Accent(EchoVisualMode mode)
+        {
+            switch (mode)
+            {
+                case EchoVisualMode.Ghost:
+                    return config.echoGhostColor;
+                case EchoVisualMode.Frozen:
+                    return config.echoFrozenColor;
+                case EchoVisualMode.Ally:
+                    return config.energyCellColor;
+                default:
+                    return WithAlpha(shellColor, 1f);
+            }
+        }
+
+        private static Color WithAlpha(Color c, float alpha)
+        {
+            c.a = alpha;
+            return c;
         }
 
         private void SetPhase(EchoPhase phase)
@@ -174,9 +223,7 @@ namespace EchoRun
             shell.enabled = active || incoming;
             glow.enabled = active;
             cue.enabled = incoming;
-            body.color = ModeColor(bodyColor);
-            shell.color = ModeColor(shellColor);
-            glow.color = ModeColor(glowColor);
+            ApplyLook(visualMode, 0f);
             cue.transform.localScale = cueBaseScale;
         }
 

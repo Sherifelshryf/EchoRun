@@ -43,6 +43,18 @@ namespace EchoRun.Tests
             }
         }
 
+        /// <summary>Removes random arena orbs: picking one up would replace the power-up a test is timing.</summary>
+        private void ClearArenaOrbs()
+        {
+            foreach (Collectible orb in game.Collectibles.PowerUpOrbs)
+            {
+                if (orb.IsActive)
+                {
+                    orb.Despawn();
+                }
+            }
+        }
+
         private Collectible ForceSpawnCell(Vector2 position)
         {
             Collectible c = game.Collectibles.SpawnAt(CollectibleType.EnergyCell, position, game.ElapsedTime);
@@ -118,6 +130,7 @@ namespace EchoRun.Tests
             while (game.ElapsedTime < delay + 1f)
             {
                 Assert.Less(Time.realtimeSinceStartup - started, 20f);
+                ClearArenaOrbs();
                 PointAt(waypoints[Mathf.FloorToInt(game.ElapsedTime / 1.2f) % waypoints.Length]);
                 yield return null;
             }
@@ -130,6 +143,7 @@ namespace EchoRun.Tests
             while (game.PowerUps.IsActive(PowerUpType.EchoFreeze))
             {
                 Assert.Less((game.Echo.Position - frozenAt).magnitude, 1e-4f, "echo must not move while frozen");
+                ClearArenaOrbs();
                 PointAt(waypoints[Mathf.FloorToInt(game.ElapsedTime / 1.2f) % waypoints.Length]);
                 yield return null;
             }
@@ -144,6 +158,7 @@ namespace EchoRun.Tests
             while (game.Echo.LagAt(game.ElapsedTime) > delay + 1e-3f)
             {
                 Assert.Less(Time.realtimeSinceStartup - started, 10f, "echo never caught up");
+                ClearArenaOrbs();
                 PointAt(waypoints[Mathf.FloorToInt(game.ElapsedTime / 1.2f) % waypoints.Length]);
                 yield return null;
                 float step = (game.Echo.Position - previous).magnitude;
@@ -293,6 +308,72 @@ namespace EchoRun.Tests
             Assert.IsFalse(game.PowerUps.IsUnlocked(PowerUpType.EchoFreeze));
             game.EndRun();
             Assert.AreEqual(PowerUpType.EchoFreeze, game.NewlyUnlocked);
+        }
+
+        private static bool SameRgb(Color a, Color b)
+        {
+            return Mathf.Abs(a.r - b.r) < 0.01f && Mathf.Abs(a.g - b.g) < 0.01f && Mathf.Abs(a.b - b.b) < 0.01f;
+        }
+
+        [UnityTest]
+        public IEnumerator EchoChangesItsLookForEachPowerUpThatAffectsIt()
+        {
+            yield return LoadGame();
+            game.EchoCollisionEnabled = false;
+            GameConfig c = game.Config;
+            game.StartRun();
+            Press(mouse.leftButton);
+            PointAt(new Vector2(game.Arena.Bounds.center.x, game.Arena.Bounds.yMax - 1f));
+            yield return WaitUntilOrFail(() => game.Echo.Phase == EchoPhase.Active, c.echoDelay + 5f, "echo to appear");
+            Release(mouse.leftButton);
+            Assert.IsTrue(SameRgb(c.echoColor, game.Echo.ShellColor), "normal echo: violet ring (dangerous)");
+
+            // Ghost: pale, passive ring and a HARMLESS label.
+            game.PowerUps.Grant(PowerUpType.GhostEcho);
+            yield return null;
+            yield return null;
+            Text label = GameObject.Find("EchoLabel").GetComponent<Text>();
+            Assert.AreEqual(EchoVisualMode.Ghost, game.Echo.VisualMode);
+            Assert.IsTrue(SameRgb(c.echoGhostColor, game.Echo.ShellColor), "ghost: pale ring, no violet");
+            Assert.AreEqual("HARMLESS", label.text);
+
+            // Last moments of Ghost: the danger colour flashes back as a warning.
+            bool warned = false;
+            float started = Time.realtimeSinceStartup;
+            while (game.PowerUps.IsActive(PowerUpType.GhostEcho))
+            {
+                Assert.Less(Time.realtimeSinceStartup - started, 6f);
+                if (game.PowerUps.Remaining > c.ghostEndWarningSeconds)
+                {
+                    Assert.IsTrue(SameRgb(c.echoGhostColor, game.Echo.ShellColor), "steady pale look before the warning");
+                }
+                else
+                {
+                    warned |= SameRgb(c.echoColor, game.Echo.ShellColor);
+                }
+
+                yield return null;
+            }
+
+            Assert.IsTrue(warned, "violet flashes back before Ghost ends");
+            yield return null;
+            Assert.AreEqual(EchoVisualMode.Normal, game.Echo.VisualMode);
+            Assert.IsTrue(SameRgb(c.echoColor, game.Echo.ShellColor), "back to the dangerous look");
+
+            // Freeze and Ally keep the violet ring (still dangerous) but say what changed.
+            game.PowerUps.Grant(PowerUpType.EchoFreeze);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(EchoVisualMode.Frozen, game.Echo.VisualMode);
+            Assert.IsTrue(SameRgb(c.echoColor, game.Echo.ShellColor));
+            Assert.AreEqual("FROZEN", GameObject.Find("EchoLabel").GetComponent<Text>().text);
+
+            game.PowerUps.Grant(PowerUpType.EchoAlly);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(EchoVisualMode.Ally, game.Echo.VisualMode);
+            Assert.IsTrue(SameRgb(c.echoColor, game.Echo.ShellColor));
+            Assert.AreEqual("COLLECTING ENERGY", GameObject.Find("EchoLabel").GetComponent<Text>().text);
         }
     }
 }

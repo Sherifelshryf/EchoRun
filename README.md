@@ -84,6 +84,16 @@ Designed with the developer in an interview (2026-10-19). All values live in `Ga
 | ECHO ALLY | The echo (tinted green) also collects energy cells ("ECHO +10") | 5 s | Arena orb |
 | SLOW TIME | Everything, including the echo, runs at half speed (`Time.timeScale`, always restored) | 3 s | Arena orb |
 
+- **The echo's look shows what it can do** (playtest request, 2026-10-19). A violet ring means "can hurt you":
+
+  | Echo state | Look | Label under the echo |
+  |---|---|---|
+  | Normal | Violet ring, flickering violet core and glow | "ECHO = YOU, 5 s AGO" (first 3.5 s only) |
+  | Ghost | **Pale grey-white ring, faint core, no glow, no flicker.** Flashes back to violet for the last 0.75 s | HARMLESS |
+  | Frozen | Violet ring (still dangerous), icy core and glow, no flicker | FROZEN |
+  | Ally | Violet ring (still dangerous), gold (energy) core and glow | COLLECTING ENERGY |
+
+  Each change of look also fires a ring burst in the new colour. The colours are `echoGhostColor`, `echoFrozenColor` and `energyCellColor`, plus `ghostEndWarningSeconds`, in `GameConfig`.
 - **One timed power-up at a time:** a new one replaces the active one. The Shield is separate and coexists with them.
 - **Arena orbs** are diamond-shaped, so they can't be mistaken for the round echo or player. The first appears about 7 s into a run, then roughly every 12 s (±20%) on Easy. They're rarer on harder difficulties (`powerUpRarity` 1 / 1.4 / 1.8). Each orb lasts 7 s, blinks for its last 1.5 s, carries a floating name label, and is collected by the player only.
 - **Charge meter:** filled only by energy cells. It pauses ("SHIELD READY") while a shield is held, and is hidden until the Shield is unlocked.

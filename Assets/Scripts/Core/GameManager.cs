@@ -189,7 +189,8 @@ namespace EchoRun
                 mode = EchoVisualMode.Ally;
             }
 
-            echo.SetVisualMode(mode);
+            bool ghostEnding = PowerUps.IsActive(PowerUpType.GhostEcho) && PowerUps.Remaining <= config.ghostEndWarningSeconds;
+            echo.SetVisualMode(mode, ghostEnding);
             player.SetShieldVisual(PowerUps.HasShield, PowerUps.GraceRemaining > 0f);
         }
 

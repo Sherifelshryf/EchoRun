@@ -36,6 +36,7 @@ namespace EchoRun
         private Color[] popupColor;
         private float flashAge = float.MaxValue;
         private EchoPhase lastEchoPhase;
+        private EchoVisualMode lastEchoMode;
         private readonly Dictionary<int, string> scorePopupTexts = new Dictionary<int, string>();
         private Camera uiCamera;
 
@@ -104,6 +105,7 @@ namespace EchoRun
             flash.enabled = false;
             flashAge = float.MaxValue;
             lastEchoPhase = EchoPhase.Hidden;
+            lastEchoMode = EchoVisualMode.Normal;
             foreach (Text label in orbLabels)
             {
                 label.gameObject.SetActive(false);
@@ -119,6 +121,15 @@ namespace EchoRun
             }
 
             lastEchoPhase = phase;
+
+            // The echo's power-up look changed: a ring burst in its new colour draws the eye to it.
+            EchoVisualMode mode = game.Echo.VisualMode;
+            if (mode != lastEchoMode && phase != EchoPhase.Hidden && game.State == RunState.Playing)
+            {
+                Burst(game.Echo.Position, game.Echo.AccentColor, 0.3f, 1.6f, 0.45f);
+            }
+
+            lastEchoMode = mode;
 
             for (int i = 0; i < bursts.Length; i++)
             {
