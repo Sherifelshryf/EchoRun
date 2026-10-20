@@ -51,6 +51,24 @@ namespace EchoRun.Tests
             Assert.AreEqual(p, MovementMath.Step(p, Vector2.zero, MaxSpeed, Sharpness, -0.1f));
         }
 
+        [TestCase(1f / 30f)]
+        [TestCase(1f / 60f)]
+        [TestCase(1f / 120f)]
+        public void ZeroSharpnessReachesANearbyTargetInOneFrame(float dt)
+        {
+            // A normal drag (finger moving under the speed cap) keeps the orb exactly under the finger.
+            Vector2 target = new Vector2(30f * dt, -10f * dt);
+            Assert.AreEqual(target, MovementMath.Step(Vector2.zero, target, 40f, 0f, dt));
+        }
+
+        [Test]
+        public void ZeroSharpnessStillRespectsTheSpeedCap()
+        {
+            const float dt = 1f / 60f;
+            Vector2 next = MovementMath.Step(Vector2.zero, new Vector2(10f, 0f), 40f, 0f, dt);
+            Assert.AreEqual(40f * dt, next.magnitude, 1e-4f);
+        }
+
         [TestCase(5f)]
         [TestCase(0.5f)]
         public void ResultIsFrameRateIndependent(float distance)

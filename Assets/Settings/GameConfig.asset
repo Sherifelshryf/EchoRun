@@ -14,14 +14,14 @@ MonoBehaviour:
   m_EditorClassIdentifier: EchoRun::EchoRun.GameConfig
   arenaWidth: 8
   minHeightRatio: 1.2
-  maxHeightRatio: 1.8
+  maxHeightRatio: 2.2
   borderThickness: 0.08
   topReservedFraction: 0.13
   bottomReservedFraction: 0.04
   sideMarginFraction: 0.04
   playerRadius: 0.275
-  playerMaxSpeed: 14
-  playerFollowSharpness: 18
+  playerMaxSpeed: 40
+  playerFollowSharpness: 0
   echoDelay: 5
   echoSampleInterval: 0.01
   echoHistoryBufferSeconds: 1
@@ -89,6 +89,7 @@ MonoBehaviour:
   magnetRadius: 3.5
   magnetSpeed: 7
   slowTimeScale: 0.5
+  resumeCountdownSeconds: 3
   echoHitForgiveness: 0.08
   energyCellScore: 10
   energyCellRadius: 0.22

@@ -30,6 +30,7 @@ namespace EchoRun
         private Camera gameCamera;
         private bool controlEnabled;
         private bool pointerWasPressed;
+        private bool pressBeganOverUI;
         private bool steering;
 
         public Vector2 Position => transform.position;
@@ -57,11 +58,15 @@ namespace EchoRun
             }
         }
 
-        /// <summary>Enables or disables steering. Any press in progress stops steering until it is released.</summary>
-        public void SetControlEnabled(bool enabled)
+        /// <summary>
+        /// Enables or disables steering. Normally a press in progress doesn't steer until it is released and pressed
+        /// again. With <paramref name="continueHeldPress"/>, a press already held that didn't begin over UI steers
+        /// at once (used when the resume countdown ends with the finger resting on the arena).
+        /// </summary>
+        public void SetControlEnabled(bool enabled, bool continueHeldPress = false)
         {
             controlEnabled = enabled;
-            steering = false;
+            steering = enabled && continueHeldPress && pointerWasPressed && !pressBeganOverUI;
         }
 
         /// <summary>Shows the shield ring, and blinks the orb while invulnerable after the shield broke.</summary>
@@ -90,16 +95,22 @@ namespace EchoRun
             bool pressBegan = pressed && !pointerWasPressed;
             pointerWasPressed = pressed;
 
+            // Remember where every press began, even while disabled (a press during the resume countdown counts).
+            Vector2 screenPosition = pressed ? pointer.position.ReadValue() : Vector2.zero;
+            if (pressBegan)
+            {
+                pressBeganOverUI = IsOverUI(screenPosition);
+            }
+
             if (!controlEnabled || !pressed)
             {
                 steering = false;
                 return;
             }
 
-            Vector2 screenPosition = pointer.position.ReadValue();
             if (pressBegan)
             {
-                steering = !IsOverUI(screenPosition);
+                steering = !pressBeganOverUI;
             }
 
             if (!steering)

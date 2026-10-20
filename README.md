@@ -6,7 +6,10 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 
 ## Requirements
 - Unity **6000.4.2f1** (Unity 6.4) via Unity Hub.
-- To build for Android: the **Android Build Support** module (with OpenJDK and Android SDK & NDK tools), added in Unity Hub ▸ Installs ▸ 6000.4.2f1 ▸ Add modules. It isn't installed on the current dev machine.
+- To build for Android: the **Android Build Support** module (with OpenJDK and Android SDK & NDK tools), added in Unity Hub ▸ Installs ▸ 6000.4.2f1 ▸ Add modules. It is installed on the dev machine.
+- **Test APK:** menu **Echo Run ▸ Build Test APK**, or in batch mode (Editor closed):
+  `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -buildTarget Android -executeMethod EchoRun.EditorTools.AndroidBuild.BuildApkFromCommandLine -logFile Logs/batch_android.log -quit`
+  This writes `Builds/EchoRun.apk` (about 24 MB, ARM64, Android 7.1+), signed with Unity's debug key, so it sideloads but can't go on the Play Store. Install it with `adb install -r Builds/EchoRun.apk`, or copy it to the phone and allow installs from unknown sources.
 - Optional: Python 3 and the .NET SDK for the offline compile check.
 
 ## Opening and running
@@ -18,15 +21,19 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 ## Controls
 - Android: hold and drag a finger, and the orb steers toward it. Lift the finger and the orb stops.
 - Editor: hold the left mouse button and drag, with the same behaviour. The Device Simulator's touch also works.
-- Movement uses a frame-rate independent ease toward the pointer, capped at a top speed, and is clamped to the arena. Tune `playerMaxSpeed`, `playerFollowSharpness` and `playerRadius` in `GameConfig`.
+- The orb sits exactly under the pointer with no smoothing lag (`playerFollowSharpness` 0). Its only limit is `playerMaxSpeed` (40 u/s), which normal drags stay under; it turns a new touch far from the orb into a quick dash instead of a teleport, so the echo never jumps. It is clamped to the arena. Setting `playerFollowSharpness` above 0 brings back an eased, laggier follow.
+- On phones the game runs at the display's refresh rate (60/90/120 Hz) instead of Android's default 30 fps.
 - A press that **begins** over interactive UI (any raycast-target graphic) never steers. A press that was already held when the run started (the PLAY tap) is ignored until it's released.
+- **Pause:** the **II** button at the top centre of the HUD, Escape, or the Android back button. The pause menu has RESUME, RESTART and MENU. After RESUME, a big **3-2-1** (`resumeCountdownSeconds`, 3 s) plays over the frozen arena. A finger put down on the arena during the countdown starts steering the moment play continues, without lifting it. Pressing pause or back during the countdown returns to the pause menu.
+- **Auto-pause:** the run pauses when the app goes to the background, and on phones also when it loses focus (for example, when the notification shade comes down). Coming back shows the pause menu.
+- While paused, the run clock, echo, pickups and power-up timers stop, and `Time.timeScale` is 0. Slow Time's 0.5 is restored after the countdown. RESTART and MENU abandon the run: an abandoned run doesn't count toward power-up unlocks.
 - The project uses the **Input System package only** (Player Settings ▸ Active Input Handling = Input System). UI input runs through `InputSystemUIInputModule` with its default UI actions.
 
 ## How it's put together
 | Area | Owner | Notes |
 |---|---|---|
 | Run state, score, timer, init order | `GameManager` | `Menu → Playing → GameOver`. `EndRun()` only takes effect once. |
-| Arena size and camera framing | `Arena` + `ArenaLayout` | The arena width is fixed at 8 world units. Its height adapts to the aspect ratio (1.2×–1.8× the width), inside the safe area and below the HUD band. |
+| Arena size and camera framing | `Arena` + `ArenaLayout` | The arena width is fixed at 8 world units. Its height adapts to the aspect ratio (1.2×–2.2× the width, so 20:9 and 21:9 phones are filled), inside the safe area and below the HUD band. |
 | Player input and movement | `PlayerController` + `MovementMath` | Polls `Pointer.current` (mouse or primary touch). No physics yet. |
 | Echo history | `EchoRecorder` | Plain C# ring buffer of (run time, position). See below. |
 | Echo | `EchoPlayback` | On the Echo prefab. Phases: Hidden → Incoming (cue) → Active (dangerous). |
@@ -36,7 +43,7 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 | Saved progress | `ProgressStore` | PlayerPrefs: unlocked power-ups, completed runs. |
 | Pickups | `Collectible`, `CollectibleSpawner` | Pooled. The spawner decides placement, who can collect, and value. |
 | Collision | `CollisionMath` (called by `GameManager`) | Swept circle tests. No physics engine. |
-| UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference. |
+| UI | `HUDController`, `SafeAreaFitter` | uGUI with a Screen Space Overlay canvas, scaled from a 1080×1920 reference in Expand mode: the canvas is never narrower than 1080 units, so menus fit tall phones, and never shorter than 1920, so they don't squash on tablets. |
 | Tuning | `Assets/Settings/GameConfig.asset` | Created once by the builder and never overwritten. |
 | Scene generation | `Editor/GameSceneBuilder` | Reproducible. Rebuilding replaces manual scene edits. |
 | Layout previews | `Editor/PreviewCapture` | **Echo Run ▸ Capture Layout Previews** writes PNGs to `Logs/Previews/`. |
@@ -44,7 +51,7 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 Future systems are planned in brief §7: echo recording and playback (timestamped ring buffer with interpolation), pickups, saving, audio and an ad adapter. This README will describe each system once it exists.
 
 ## How the echo works
-- **One clock.** Everything uses the run's elapsed time (`GameManager.ElapsedTime`), not `Time.time`, so restarts and future pauses can't desync it.
+- **One clock.** Everything uses the run's elapsed time (`GameManager.ElapsedTime`), not `Time.time`, so restarts and pauses can't desync it.
 - **Fixed per-frame order** in `GameManager.Update`: move the player, advance the clock, record `(time, player position)`, then place the echo. A sample's timestamp always matches its position.
 - **Recording.** `EchoRecorder` keeps samples at least `echoSampleInterval` (0.02 s) apart in a fixed-size ring buffer that holds `echoDelay + echoHistoryBufferSeconds` of history. Memory never grows, and the oldest samples are overwritten. Each run records its start position at time 0.
 - **Playback.** The echo's position is the recorded path at `now − echoDelay` (5 s). It's found by binary search and linear interpolation between the two neighbouring samples, so it works at any frame rate and with uneven frame times. Requests before the first sample clamp to it, so there's never an empty lookup at startup.

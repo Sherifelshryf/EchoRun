@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -201,6 +202,10 @@ namespace EchoRun.EditorTools
             PlayerSettings.allowedAutorotateToLandscapeLeft = false;
             PlayerSettings.allowedAutorotateToLandscapeRight = false;
             EditorSettings.defaultBehaviorMode = EditorBehaviorMode.Mode2D;
+
+            // Smaller Android download: strip unused managed code and compile IL2CPP for size.
+            PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
+            PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
         }
 
         private static void RegisterSceneInBuildSettings()
@@ -650,8 +655,9 @@ namespace EchoRun.EditorTools
             var scaler = canvasGo.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = ReferenceResolution;
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            // Expand: the canvas is never narrower than 1080 or shorter than 1920 units, so the layout (designed for
+            // 1080 wide) never spills sideways on tall 20:9/21:9 phones and never squashes vertically on tablets.
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             RectTransform safeArea = CreateRect("SafeArea", canvasGo.transform);
             Stretch(safeArea);
@@ -675,6 +681,19 @@ namespace EchoRun.EditorTools
 
             Text time = CreateText("TimeText", hud, "0:00", 58, TextAnchor.MiddleRight, new Color(0.75f, 0.82f, 0.95f, 1f), FontStyle.Normal);
             Place(time.rectTransform, new Vector2(0.5f, 0.42f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-56f, 0f));
+
+            // Pause button between score and time: a translucent tile with two bars.
+            Button pauseButton = CreateButton("PauseButton", hud, "", new Color(1f, 1f, 1f, 0.12f), Color.white, 40);
+            PlaceCentered((RectTransform)pauseButton.transform, new Vector2(0.5f, 0.71f), new Vector2(116f, 104f));
+            for (int i = 0; i < 2; i++)
+            {
+                var bar = CreateRect("Bar " + i, pauseButton.transform).gameObject.AddComponent<Image>();
+                bar.sprite = sprites.Pixel;
+                bar.color = Color.white;
+                bar.raycastTarget = false;
+                PlaceCentered(bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(14f, 46f));
+                bar.rectTransform.anchoredPosition = new Vector2(i == 0 ? -14f : 14f, 0f);
+            }
 
             // Row 2: shield meter (left) and active power-up (right).
             Color shieldColor = config.GetPowerUp(PowerUpType.Shield).color;
@@ -743,7 +762,7 @@ namespace EchoRun.EditorTools
             Color cellColor = config.energyCellColor;
             Color sparkColor = config.resonanceSparkColor;
             CreateLegendRow(menu, 0.6f, sprites.Orb, config.playerColor, "YOU: drag anywhere to steer", softWhite);
-            CreateLegendRow(menu, 0.545f, sprites.Ring, echoText, "YOUR ECHO: replays your route " + delay + " s later. Don't touch it", softWhite);
+            CreateLegendRow(menu, 0.545f, sprites.Ring, echoText, "YOUR ECHO: your route, " + delay + " s later. Don't touch it", softWhite);
             CreateLegendRow(menu, 0.49f, sprites.Hex, cellColor, "ENERGY +" + config.energyCellScore + ": you collect it", softWhite);
             CreateLegendRow(menu, 0.435f, sprites.Star, sparkColor, "SPARK +" + config.resonanceSparkScore + ": lands on your route, only your echo collects it", softWhite);
 
@@ -795,6 +814,37 @@ namespace EchoRun.EditorTools
             PlaceCentered((RectTransform)toMenu.transform, new Vector2(0.5f, 0.245f), new Vector2(400f, 130f));
             gameOver.gameObject.SetActive(false);
 
+            // Pause menu (its dim background is a raycast target, so presses on it never steer).
+            RectTransform pause = CreateRect("PausePanel", safeArea);
+            Stretch(pause);
+            var pauseDim = pause.gameObject.AddComponent<Image>();
+            pauseDim.color = new Color(0f, 0f, 0f, 0.8f);
+
+            Text pauseTitle = CreateText("Title", pause, "PAUSED", 120, TextAnchor.MiddleCenter, config.playerColor, FontStyle.Bold);
+            PlaceCentered(pauseTitle.rectTransform, new Vector2(0.5f, 0.68f), new Vector2(1000f, 200f));
+
+            Text pauseHint = CreateText("Hint", pause, "Your echo waits too.\nAfter RESUME you get " + config.resumeCountdownSeconds.ToString("0.#")
+                + " s to put your finger back.", 40, TextAnchor.MiddleCenter, softWhite, FontStyle.Normal);
+            PlaceCentered(pauseHint.rectTransform, new Vector2(0.5f, 0.595f), new Vector2(960f, 130f));
+
+            Button resume = CreateButton("ResumeButton", pause, "RESUME", config.playerColor, config.backgroundColor, 72);
+            PlaceCentered((RectTransform)resume.transform, new Vector2(0.5f, 0.47f), new Vector2(560f, 170f));
+
+            Button pauseRestart = CreateButton("RestartButton", pause, "RESTART", new Color(0.16f, 0.2f, 0.32f, 1f), Color.white, 60);
+            PlaceCentered((RectTransform)pauseRestart.transform, new Vector2(0.5f, 0.36f), new Vector2(460f, 130f));
+
+            Button pauseMenu = CreateButton("MenuButton", pause, "MENU", new Color(0.16f, 0.2f, 0.32f, 1f), Color.white, 60);
+            PlaceCentered((RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.28f), new Vector2(460f, 130f));
+            pause.gameObject.SetActive(false);
+
+            // 3-2-1 after Resume, over the frozen arena. Not a raycast target, so a finger can rest on the arena.
+            Text resumeCount = CreateText("ResumeCountdown", safeArea, "3", 260, TextAnchor.MiddleCenter, config.playerColor, FontStyle.Bold);
+            PlaceCentered(resumeCount.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(600f, 400f));
+            var countShadow = resumeCount.gameObject.AddComponent<Outline>();
+            countShadow.effectColor = new Color(0f, 0f, 0f, 0.6f);
+            countShadow.effectDistance = new Vector2(4f, -4f);
+            resumeCount.gameObject.SetActive(false);
+
             // Full-screen impact flash, on top of everything, never blocks input.
             RectTransform flashRect = CreateRect("Flash", canvasGo.transform);
             Stretch(flashRect);
@@ -818,6 +868,12 @@ namespace EchoRun.EditorTools
                 ("restartButton", restart),
                 ("menuButton", toMenu),
                 ("unlockText", unlock),
+                ("pauseButton", pauseButton),
+                ("pausePanel", pause.gameObject),
+                ("resumeButton", resume),
+                ("pauseRestartButton", pauseRestart),
+                ("pauseMenuButton", pauseMenu),
+                ("resumeCountdownText", resumeCount),
                 ("meterRoot", meter.gameObject),
                 ("meterFill", meterFill),
                 ("meterLabel", meterLabel),

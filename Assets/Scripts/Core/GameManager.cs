@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace EchoRun
 {
@@ -8,6 +9,12 @@ namespace EchoRun
         Menu,
         Playing,
         GameOver,
+
+        /// <summary>Run frozen with the pause menu open.</summary>
+        Paused,
+
+        /// <summary>Run still frozen while the countdown after Resume runs.</summary>
+        Resuming,
     }
 
     /// <summary>
@@ -41,6 +48,13 @@ namespace EchoRun
         private int runCount;
 
         public RunState State { get; private set; } = RunState.Menu;
+
+        /// <summary>True from the start of a run until it ends, including while paused.</summary>
+        public bool IsRunActive => State == RunState.Playing || State == RunState.Paused || State == RunState.Resuming;
+
+        /// <summary>Seconds left of the countdown after Resume (0 unless resuming).</summary>
+        public float ResumeCountdownRemaining { get; private set; }
+
         public float ElapsedTime { get; private set; }
         public int Score { get; private set; }
         public GameConfig Config => config;
@@ -98,6 +112,14 @@ namespace EchoRun
                 return;
             }
 
+            // Phones default to 30 fps, which adds a frame of input lag; run at the display's own refresh rate
+            // (60/90/120 Hz). Desktop and the Editor keep their defaults (vsync), so tests are unaffected.
+            if (Application.isMobilePlatform)
+            {
+                int refreshRate = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+                Application.targetFrameRate = refreshRate >= 30 ? refreshRate : 60;
+            }
+
             gameCamera.backgroundColor = config.backgroundColor;
             arena.Initialize(config, gameCamera);
             player.Initialize(config, arena, gameCamera);
@@ -133,8 +155,52 @@ namespace EchoRun
         // nothing tunnels. Cosmetic feedback runs last, every frame, on unscaled time.
         private void Update()
         {
+            // Escape on a keyboard; the Android back button arrives as Escape too.
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                if (State == RunState.Paused)
+                {
+                    Resume();
+                }
+                else
+                {
+                    Pause();
+                }
+            }
+
+            if (State == RunState.Resuming)
+            {
+                ResumeCountdownRemaining -= Time.unscaledDeltaTime;
+                if (ResumeCountdownRemaining <= 0f)
+                {
+                    ResumeCountdownRemaining = 0f;
+                    Time.timeScale = PowerUps.IsActive(PowerUpType.SlowTime) ? config.slowTimeScale : 1f;
+                    SetState(RunState.Playing);
+                }
+            }
+
             TickGameplay(Time.deltaTime, Time.unscaledDeltaTime);
             feedback.Tick(Time.unscaledDeltaTime);
+        }
+
+        // Leaving the app (home button, a call) pauses the run instead of letting it play on unseen.
+        private void OnApplicationPause(bool paused)
+        {
+            if (paused)
+            {
+                Pause();
+            }
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            // On phones, pulling down the notification shade only removes focus. Desktop and the Editor ignore
+            // focus so clicking another window doesn't interrupt a run.
+            if (!hasFocus && Application.isMobilePlatform)
+            {
+                Pause();
+            }
         }
 
         private void TickGameplay(float deltaTime, float realDeltaTime)
@@ -237,7 +303,7 @@ namespace EchoRun
         /// <summary>Changes difficulty for the next run. Ignored during a run.</summary>
         public void SetDifficulty(int index)
         {
-            if (State == RunState.Playing)
+            if (IsRunActive)
             {
                 return;
             }
@@ -257,6 +323,34 @@ namespace EchoRun
             ResetRun();
             EchoHistory.Record(0f, player.Position);
             SetState(RunState.Playing);
+        }
+
+        /// <summary>
+        /// Freezes the run and opens the pause menu. Pausing during the resume countdown goes back to the menu.
+        /// Time.timeScale is 0 while paused so trails and anything else on scaled time freeze too.
+        /// </summary>
+        public void Pause()
+        {
+            if (State != RunState.Playing && State != RunState.Resuming)
+            {
+                return;
+            }
+
+            ResumeCountdownRemaining = 0f;
+            Time.timeScale = 0f;
+            SetState(RunState.Paused);
+        }
+
+        /// <summary>Closes the pause menu and starts the countdown; play continues when it reaches zero.</summary>
+        public void Resume()
+        {
+            if (State != RunState.Paused)
+            {
+                return;
+            }
+
+            ResumeCountdownRemaining = config.resumeCountdownSeconds;
+            SetState(RunState.Resuming);
         }
 
         /// <summary>Ends the active run. Safe to call repeatedly: only the first call has any effect.</summary>
@@ -302,6 +396,7 @@ namespace EchoRun
 
         private void ResetRun()
         {
+            ResumeCountdownRemaining = 0f;
             ElapsedTime = 0f;
             Score = 0;
             Time.timeScale = 1f;
@@ -323,8 +418,13 @@ namespace EchoRun
 
         private void SetState(RunState next)
         {
+            // After the resume countdown, a finger already resting on the arena steers straight away.
+            bool resumed = State == RunState.Resuming && next == RunState.Playing;
             State = next;
-            player.SetControlEnabled(next == RunState.Playing);
+            player.SetControlEnabled(next == RunState.Playing, resumed);
+
+            // The menu legend shows the orb; a live one behind the buttons only gets in the way.
+            player.gameObject.SetActive(next != RunState.Menu);
             StateChanged?.Invoke(next);
         }
     }

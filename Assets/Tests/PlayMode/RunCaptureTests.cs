@@ -179,6 +179,18 @@ namespace EchoRun.Tests
                 Capture("13_echo_ally");
                 Release(mouse.leftButton);
 
+                // Pause menu, then the countdown after Resume.
+                game.Pause();
+                yield return null;
+                Capture("15_paused");
+                game.Resume();
+                yield return new WaitForSecondsRealtime(0.2f);
+                Capture("16_resume_countdown");
+                game.Pause();
+                yield return null;
+                game.Resume();
+                yield return new WaitForSecondsRealtime(game.Config.resumeCountdownSeconds + 0.1f);
+
                 // Unlock announcement on game over (progress is restored by ProgressGuard).
                 game.UnlockAllPowerUps = false;
                 ProgressStore.UnlockedPowerUps = 2;

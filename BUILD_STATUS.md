@@ -4,7 +4,7 @@
 
 ## Environment (inspected 2026-10-19)
 - Unity 6000.4.2f1, created from the URP template (Universal Renderer, URP 17.4). Input System 1.19 with **Input System only** handling. uGUI 2.0, Test Framework 1.6.
-- Installed platform modules: **Windows standalone only. Android Build Support is missing.**
+- Installed platform modules: Windows standalone, plus **Android Build Support** (installed by the developer by 2026-10-20, with SDK 34–36, NDK and OpenJDK).
 - The project was a template: `SampleScene`, `TutorialInfo`, `Readme.asset`, plus one commit ("Initial check-in").
 - Uncommitted changes that came before this work were left untouched: URP asset version upgrades, `cloudProjectId`/`projectName`, and `URP.png` showing as modified (an LFS pointer artifact).
 - Batch-mode Unity only works while the Editor is **closed** on this project.
@@ -21,7 +21,7 @@
 | 5 | Menu, tutorial, game over, settings, saving, feedback, basic difficulty | Next (feedback and difficulty partly done in 4.5; progress saving started in 4.6) |
 | 6 | Polish: visuals, VFX, audio, readability, tuning | Not started |
 | 7 | Ads (AdMob via adapter, disabled mode, test IDs, consent) | Not started |
-| 8 | Android release prep | Blocked: Android module missing |
+| 8 | Android release prep | Not started. The Android module is installed and a debug test APK builds. |
 
 ## Phase 1: completed work
 - `GameSceneBuilder` (menu **Echo Run ▸ Rebuild Game Scene**, or batch mode) generates:
@@ -64,6 +64,41 @@
 - **Difficulty:** power-ups are rarer on harder difficulties.
 - **Ads:** decide in Phase 7.
 - **Unlocking:** introduced gradually, one per finished run.
+
+## Pause menu (developer request, 2026-10-21)
+Request: "add a pause button and menu so i can pause a game and add a 3 second timer after resuming".
+- New run states `Paused` and `Resuming`. `GameManager.Pause()` and `Resume()`. `IsRunActive` covers Playing, Paused and Resuming. The countdown runs on unscaled time, and `Time.timeScale` is 0 until it ends. Slow Time's scale is restored afterwards.
+- **UI** (built by `GameSceneBuilder`):
+  - A pause button (two bars) at the top centre of the HUD.
+  - `PausePanel` with PAUSED, a hint line, RESUME, RESTART and MENU.
+  - A `ResumeCountdown` text: a big 3-2-1 that pops in. It is not a raycast target.
+- **Input:**
+  - Escape / Android back toggles pause, and pressing it during the countdown pauses again.
+  - The run auto-pauses on `OnApplicationPause(true)`, and on focus loss on mobile only. In the Editor, clicking another window doesn't pause.
+  - `PlayerController` now records where every press began, even while disabled. When the countdown ends, a finger resting on the arena steers at once. Presses that began on UI (RESUME, PLAY) still need a fresh press.
+- HUD cues, the echo label, power-up bars and orb labels stay visible (frozen) under the pause dim. Feedback effects aren't cleared by pause transitions.
+- **Design decision:** RESTART or MENU from pause abandons the run, which doesn't count as a completed run, so it doesn't unlock a power-up.
+- `GameConfig`: new `resumeCountdownSeconds` (3).
+
+## Input latency and display fit (playtest 4 request, 2026-10-20)
+Feedback: "there's an input delay, make it instant, optimize game for all displays" (with a 20:9 Editor screenshot in which the menu legend spilled past the arena frame).
+- **Causes of the lag:** the orb eased toward the finger (`playerFollowSharpness` 18/s, which takes ~55 ms to close 63% of the gap) and was capped at 14 u/s, so any brisk drag left it trailing. On Android, the default frame rate is also 30 fps.
+- **Fixes:**
+  - `MovementMath.Step` treats sharpness ≤ 0 as "go straight to the target". `GameConfig` now uses `playerFollowSharpness` 0 and `playerMaxSpeed` 40.
+  - On mobile, `GameManager` sets `Application.targetFrameRate` to the display refresh rate. Desktop and the Editor are unchanged.
+  - Collisions and pickups were already swept, so the faster orb can't tunnel. The echo still never teleports.
+- **Display fixes:**
+  - The CanvasScaler moves from match 0.5 to **Expand**. On a 20:9 screen the old setting made the canvas about 980 units wide, so 960–1000-unit elements reached past the arena border.
+  - `maxHeightRatio` goes from 1.8 to 2.2, so tall phones fill the screen instead of showing empty bands.
+  - The live player orb is hidden on the menu (it sat behind the difficulty buttons).
+  - Echo legend text is shortened.
+- `GameConfig.asset` values changed: `playerMaxSpeed` 14 → 40, `playerFollowSharpness` 18 → 0, `maxHeightRatio` 1.8 → 2.2.
+
+## First Android test APK (2026-10-20)
+- New `Assets/Scripts/Editor/AndroidBuild.cs` (menu **Echo Run ▸ Build Test APK**, plus a batch entry point) writes a debug-signed `Builds/EchoRun.apk` without changing player settings.
+- **Player settings changed through `GameSceneBuilder.ApplyProjectSettings`:** Android managed stripping **Medium**, IL2CPP code generation **OptimizeSize**. This took the APK from 32.9 to 23.7 MiB (libil2cpp went from 59.6 to 21 MB uncompressed). Stripping can remove code that is only reached through reflection. Nothing failed at build time, but **this has not been run on a device yet**. If the game misbehaves on the phone, the first thing to try is `ManagedStrippingLevel.Minimal`.
+- The application id is still the URP template's (`com.UnityTechnologies.com.unity.template.urpblank`); pick the real one before Phase 8.
+- Unity also wrote editor-generated changes during these sessions (`preloadedAssets`, build-target batching, URP asset upgrades, Android sections in sprite `.meta` files). These are left as Unity wrote them.
 
 ## Echo looks per power-up (playtest 3 request)
 Feedback: "the power-ups are nice… when I get anything that affects the echo, I want the echo's color to change; ghost echo should turn a passive color so I realize it won't harm me."
@@ -167,7 +202,7 @@ Feedback: "the game has no graphics, it's not clear what the echo is, the sparks
 - Batch logs show Unity licensing-client handshake errors at startup. They're harmless: the runs completed and their results are listed above.
 
 ## Open design and tuning notes
-- On 20:9 phones the arena reaches `maxHeightRatio` 1.8, which leaves empty bands above and below. Decide during playtesting whether to raise it to about 2.0 or keep the arena compact. It's a single `GameConfig` value.
+- `maxHeightRatio` was raised to 2.2 on 2026-10-20 so tall phones are filled. Lower it in `GameConfig` if the arena feels too tall.
 - The text uses uGUI legacy `Text` with the built-in font to avoid importing the TMP essentials. Revisit in Phase 6 for typography polish.
 - At runtime the echo starts hidden. In the edit-time scene it sits at a fixed spot so its look can be checked.
 - A HUD countdown now backs up the incoming-cue ring.

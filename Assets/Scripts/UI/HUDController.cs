@@ -36,6 +36,15 @@ namespace EchoRun
         [SerializeField] private Button[] difficultyButtons;
         [SerializeField] private Text difficultyHint;
 
+        [Header("Pause")]
+        [SerializeField] private Button pauseButton;
+        [SerializeField] private GameObject pausePanel;
+        [SerializeField] private Button resumeButton;
+        [SerializeField] private Button pauseRestartButton;
+        [SerializeField] private Button pauseMenuButton;
+        [Tooltip("Big 3-2-1 shown over the arena after Resume.")]
+        [SerializeField] private Text resumeCountdownText;
+
         [Header("Game over")]
         [SerializeField] private GameObject gameOverPanel;
         [SerializeField] private Text finalScoreText;
@@ -63,6 +72,8 @@ namespace EchoRun
         private PowerUpType shownActiveType;
         private string meterText;
         private string meterReadyText;
+        private int shownResumeCount = -1;
+        private string[] resumeCountTexts;
 
         public void Initialize(GameManager gameManager, Camera cam)
         {
@@ -78,6 +89,13 @@ namespace EchoRun
                 countdownTexts[i] = "YOUR ECHO ARRIVES IN " + i;
             }
 
+            int maxResume = Mathf.Max(1, Mathf.CeilToInt(game.Config.resumeCountdownSeconds));
+            resumeCountTexts = new string[maxResume + 1];
+            for (int i = 1; i <= maxResume; i++)
+            {
+                resumeCountTexts[i] = i.ToString();
+            }
+
             warningText = "AVOID YOUR ECHO";
             string shieldName = game.Config.GetPowerUp(PowerUpType.Shield).displayName;
             meterText = shieldName;
@@ -89,6 +107,10 @@ namespace EchoRun
             playButton.onClick.AddListener(game.StartRun);
             restartButton.onClick.AddListener(game.StartRun);
             menuButton.onClick.AddListener(game.ReturnToMenu);
+            pauseButton.onClick.AddListener(game.Pause);
+            resumeButton.onClick.AddListener(game.Resume);
+            pauseRestartButton.onClick.AddListener(game.StartRun);
+            pauseMenuButton.onClick.AddListener(game.ReturnToMenu);
             for (int i = 0; i < difficultyButtons.Length; i++)
             {
                 int index = i;
@@ -107,7 +129,7 @@ namespace EchoRun
                 game.DifficultyChanged -= OnDifficultyChanged;
             }
 
-            foreach (Button button in new[] { playButton, restartButton, menuButton })
+            foreach (Button button in new[] { playButton, restartButton, menuButton, pauseButton, resumeButton, pauseRestartButton, pauseMenuButton })
             {
                 if (button != null)
                 {
@@ -150,6 +172,7 @@ namespace EchoRun
 
             UpdateEchoCues();
             UpdatePowerUps();
+            UpdateResumeCountdown();
 
             if (game.State == RunState.GameOver && !gameOverPanel.activeSelf
                 && Time.unscaledTime - gameOverAt >= gameOverPanelDelay)
@@ -172,7 +195,7 @@ namespace EchoRun
         {
             float t = game.ElapsedTime;
             float delay = game.Config.echoDelay;
-            bool playing = game.State == RunState.Playing;
+            bool playing = game.IsRunActive;
 
             // Banner: 0 = hidden, 1..n = countdown, -2 = warning.
             int banner = 0;
@@ -253,7 +276,7 @@ namespace EchoRun
                 }
             }
 
-            bool showActive = game.State == RunState.Playing && p.HasActive;
+            bool showActive = game.IsRunActive && p.HasActive;
             if (activeRoot.activeSelf != showActive)
             {
                 activeRoot.SetActive(showActive);
@@ -276,6 +299,39 @@ namespace EchoRun
             shownActive = showActive;
         }
 
+        // 3-2-1 after Resume; each number pops in large and settles, so the count is readable at a glance.
+        private void UpdateResumeCountdown()
+        {
+            bool resuming = game.State == RunState.Resuming;
+            if (resumeCountdownText.gameObject.activeSelf != resuming)
+            {
+                resumeCountdownText.gameObject.SetActive(resuming);
+            }
+
+            if (!resuming)
+            {
+                shownResumeCount = -1;
+                return;
+            }
+
+            float remaining = game.ResumeCountdownRemaining;
+            int count = Mathf.Clamp(Mathf.CeilToInt(remaining), 1, resumeCountTexts.Length - 1);
+            if (count != shownResumeCount)
+            {
+                shownResumeCount = count;
+                resumeCountdownText.text = resumeCountTexts[count];
+            }
+
+            float intoSecond = 1f - (remaining - Mathf.Floor(remaining));
+            if (remaining == Mathf.Floor(remaining))
+            {
+                intoSecond = 0f;
+            }
+
+            float scale = Mathf.Lerp(1.35f, 1f, Mathf.Clamp01(intoSecond * 4f));
+            resumeCountdownText.rectTransform.localScale = new Vector3(scale, scale, 1f);
+        }
+
         private string LabelText(EchoVisualMode mode)
         {
             switch (mode)
@@ -296,10 +352,15 @@ namespace EchoRun
             menuPanel.SetActive(state == RunState.Menu);
             hudRoot.SetActive(state != RunState.Menu);
             gameOverPanel.SetActive(false);
+            pausePanel.SetActive(state == RunState.Paused);
+            pauseButton.gameObject.SetActive(state == RunState.Playing || state == RunState.Resuming);
             gameOverAt = Time.unscaledTime;
             shownBanner = -1;
             shownMeterState = -1;
             shownLabel = -1;
+
+            // Show or hide the 3-2-1 in the same frame as the state change, whatever the script update order.
+            UpdateResumeCountdown();
         }
 
         private void OnDifficultyChanged(int index)

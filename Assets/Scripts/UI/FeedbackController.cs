@@ -37,6 +37,7 @@ namespace EchoRun
         private float flashAge = float.MaxValue;
         private EchoPhase lastEchoPhase;
         private EchoVisualMode lastEchoMode;
+        private RunState lastState;
         private readonly Dictionary<int, string> scorePopupTexts = new Dictionary<int, string>();
         private Camera uiCamera;
 
@@ -241,7 +242,7 @@ namespace EchoRun
         private void UpdateOrbLabels()
         {
             IReadOnlyList<Collectible> orbs = game.Collectibles.PowerUpOrbs;
-            bool playing = game.State == RunState.Playing;
+            bool playing = game.IsRunActive;
             for (int i = 0; i < orbLabels.Length; i++)
             {
                 Collectible orb = i < orbs.Count ? orbs[i] : null;
@@ -276,6 +277,15 @@ namespace EchoRun
 
         private void OnStateChanged(RunState state)
         {
+            // Pausing and resuming keep the run's effects; only a new run, the menu or game over reset them.
+            bool pauseTransition = state == RunState.Paused || state == RunState.Resuming
+                || (state == RunState.Playing && lastState == RunState.Resuming);
+            lastState = state;
+            if (pauseTransition)
+            {
+                return;
+            }
+
             if (state == RunState.GameOver)
             {
                 Burst(game.Player.Position, Color.white, 0.2f, 2.6f, 0.6f);

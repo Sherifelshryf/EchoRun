@@ -45,8 +45,8 @@ namespace EchoRun
         [Tooltip("Smallest allowed arena height as a multiple of its width.")]
         [Min(0.5f)] public float minHeightRatio = 1.2f;
 
-        [Tooltip("Largest allowed arena height as a multiple of its width. Keeps the arena compact on very tall phones.")]
-        [Min(0.5f)] public float maxHeightRatio = 1.8f;
+        [Tooltip("Largest allowed arena height as a multiple of its width. 2.2 lets 20:9 and 21:9 phones fill the screen.")]
+        [Min(0.5f)] public float maxHeightRatio = 2.2f;
 
         [Min(0.01f)] public float borderThickness = 0.08f;
 
@@ -62,11 +62,11 @@ namespace EchoRun
         [Tooltip("Radius used for arena clamping and (later) collisions. The orb's visual size matches it.")]
         [Min(0.05f)] public float playerRadius = 0.275f;
 
-        [Tooltip("Top speed in world units per second while steering toward the finger.")]
-        [Min(0.1f)] public float playerMaxSpeed = 14f;
+        [Tooltip("Top speed in world units per second while steering toward the finger. Normal drags stay under it, so the orb sits on the finger; it only limits jumps to a far-away new touch.")]
+        [Min(0.1f)] public float playerMaxSpeed = 40f;
 
-        [Tooltip("How quickly the orb closes the gap to the finger when near it (per second). Higher feels snappier.")]
-        [Min(0.1f)] public float playerFollowSharpness = 18f;
+        [Tooltip("0 = the orb stays exactly under the finger (no input lag). Above 0 it eases toward the finger, closing this fraction per second (smoother but laggier).")]
+        [Min(0f)] public float playerFollowSharpness = 0f;
 
         [Header("Echo")]
         [Tooltip("Seconds between the player's movement and the echo replaying it.")]
@@ -130,6 +130,10 @@ namespace EchoRun
         [Min(0f)] public float magnetRadius = 3.5f;
         [Min(0f)] public float magnetSpeed = 7f;
         [Range(0.1f, 1f)] public float slowTimeScale = 0.5f;
+
+        [Header("Pause")]
+        [Tooltip("Countdown after Resume before play continues, so the player can get their finger back in place.")]
+        [Min(0f)] public float resumeCountdownSeconds = 3f;
 
         [Header("Echo collision")]
         [Tooltip("How much the player and echo circles may overlap before it counts as a hit (world units). Makes grazes forgiving.")]

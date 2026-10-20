@@ -239,16 +239,17 @@ namespace EchoRun.Tests
                 }
                 else
                 {
-                    // Sparks must lie on the player's recorded path.
-                    float nearest = float.MaxValue;
-                    foreach (Vector2 q in path)
+                    // Sparks must lie on the player's recorded path. The test samples once per frame and the orb
+                    // can move ~0.7 units in a frame, so measure against the segments between samples.
+                    bool onPath = path.Count == 1 && (path[0] - p).magnitude <= 0.15f;
+                    for (int i = 1; i < path.Count && !onPath; i++)
                     {
-                        nearest = Mathf.Min(nearest, (q - p).magnitude);
+                        onPath = CollisionMath.SegmentWithin(path[i - 1], path[i], p, 0.15f);
                     }
 
-                    if (nearest > 0.15f)
+                    if (!onPath)
                     {
-                        problems.Add($"spark {nearest:0.00} off the recorded path");
+                        problems.Add($"spark at {p} is off the recorded path");
                     }
                 }
 

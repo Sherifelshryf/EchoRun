@@ -4,7 +4,7 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 
 ## Environment
 - Unity **6000.4.2f1** at `C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe`. URP 17.4 (Universal Renderer), Input System 1.19 (**Input System only**; the legacy `UnityEngine.Input` API is disabled), uGUI 2.0.
-- Android Build Support is **not installed** (only Windows standalone). Android builds need it installed through Unity Hub first.
+- Android Build Support is installed (with SDK platforms 34–36, NDK and OpenJDK, as of 2026-10-20). The Android player uses IL2CPP and ARM64. The application id is still the URP template's and must be chosen before release.
 - C# language version is 9.0, so don't use file-scoped namespaces, `global using` or record structs.
 
 ## Rules
@@ -30,6 +30,8 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 - PlayMode tests that drive virtual input must derive from `GameInputTestFixture` (it caps them at 60 fps; uncapped batch frame rates break the Input System test clock) and should wait on observable state, not frame counts.
 - PlayMode tests that don't test power-ups set `game.PowerUpsEnabled = false` (random orbs make results non-deterministic). Saved progress is snapshotted and restored by `ProgressGuard`.
 - After visual changes, review `Logs/Previews/Run/*.png` (written by `RunCaptureTests` during the PlayMode run). Don't claim something "looks right" without looking.
+- Test APK (Editor closed; takes about 7 min and writes `Builds/EchoRun.apk`, debug-signed):
+  `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -buildTarget Android -executeMethod EchoRun.EditorTools.AndroidBuild.BuildApkFromCommandLine -logFile Logs/batch_android.log -quit`
 - Tests (Editor closed, no `-quit`): add `-runTests -testPlatform EditMode|PlayMode -testResults Logs/<platform>-results.xml` to the batch command. Tests live in `Assets/Tests/{EditMode,PlayMode}`.
 - Layout previews (Editor closed, without `-nographics`): `-executeMethod EchoRun.EditorTools.PreviewCapture.CaptureFromCommandLine`, then look at `Logs/Previews/*.png`.
 - When the Editor is open, read its log at `%LOCALAPPDATA%\Unity\Editor\Editor.log` for compile errors (`error CS`).
