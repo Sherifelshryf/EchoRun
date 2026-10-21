@@ -94,6 +94,12 @@ namespace EchoRun.Tests
             {
                 Capture("00_menu_easy");
 
+                GameObject.Find("HowToPlayButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.4f);
+                Capture("00b_how_to_play");
+                GameObject.Find("HowToPlayPanel/CloseButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+
                 game.EchoCollisionEnabled = false;
                 game.SetDifficulty(0);
                 game.StartRun();

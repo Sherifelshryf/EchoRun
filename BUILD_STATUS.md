@@ -65,6 +65,48 @@
 - **Ads:** decide in Phase 7.
 - **Unlocking:** introduced gradually, one per finished run.
 
+## Visual and interface pass: interview decisions (2026-10-21)
+Request: "now make the graphics and interface better, interview me". Answers:
+- **Style:** polished neon. Keep the dark neon identity, with real glow, light, particles and depth.
+- **Typography:** futuristic bold. EchoRun Display (from Orbitron) for titles, numbers and buttons; Exo 2 for text.
+- **Effects:** all four: glow and particles, screen shake with a hit slow-motion, animated UI, and vibration.
+- **Background:** reactive. It pulses when the echo arrives and builds intensity the longer you survive. Power-up tints and close-call flashes were not chosen.
+- **Main menu:** title plus a live demo (orb, route and echo looping). The legend moved behind a HOW TO PLAY button.
+- **Buttons:** neon outline. **HUD:** slim glass top bar.
+- **Impact:** punchy: ~0.3 s shake, a brief slow motion and particles.
+- **Game over:** score plus best score with a NEW BEST flash. Best-score saving was pulled forward from Phase 5, one best per difficulty.
+- **Performance:** bloom on, tuned for mobile. A settings toggle comes with Phase 5.
+
+## Visual and interface pass: completed work
+- **Fonts** (`Assets/Art/Fonts`, SIL OFL 1.1, licences alongside):
+  - Downloaded from github.com/google/fonts with the developer's permission.
+  - Static weights were made from the variable fonts with fontTools, because legacy uGUI can't pick variable weights.
+  - Orbitron's Reserved Font Name requires modified versions to be renamed, so its instances are **EchoRun Display** Bold and Black. In them the digit 0 is mapped to the O glyph, because Orbitron's slashed zero read as "Ø" in scores.
+  - Exo 2 is kept as Medium and Bold.
+- **UI** (`GameSceneBuilder.UI.cs`, split out of the builder):
+  - Neon outline buttons via `NeonButtonFx`: tinted fill, glow, outline, a press pop and fill-in, filled when selected, and the primary button breathes.
+  - Glass HUD bar: big score that ticks up and bumps, time, a neon pause button, a shield icon with a rounded meter, and the power-up timer.
+  - Panels fade in and settle from a slight zoom (`PanelIntro`).
+  - Glowing titles: "ECHO" cyan and "RUN" violet.
+  - Menu live demo (`MenuDemo`) and a HOW TO PLAY panel of glass info cards.
+  - Game over: score count-up, BEST, and a pulsing NEW BEST badge.
+- **World:**
+  - URP bloom (threshold 0.72, quarter resolution, no high-quality filtering) and a soft vignette, in the `PostFX` volume with profile `Assets/Settings/EchoRunPostFX.asset`. Post-processing is on for the camera.
+  - Sparkle particles: one pooled `ParticleSystem`, emitted on collect, power-up, shield, echo arrival and death.
+  - Longer, wider player trail.
+- **Reactive background** (`ArenaAmbience`):
+  - Two drifting glows behind the grid.
+  - Grid and border glow brighten and breathe faster over 90 s of survival.
+  - A violet ripple and grid flash when the echo arrives, and a violet tint while it's dangerous.
+  - A magenta ripple on death.
+- **Impact:**
+  - Camera shake (`FeedbackController`, offset from `Arena.CameraBasePosition`): 0.28 units for 0.35 s on death, 0.14 on shield break.
+  - Death slow motion (`GameManager`): `timeScale` 0.2 easing back to 1 over 0.45 s real time.
+  - Death flash lowered to 0.12 alpha.
+- **Haptics** (`Haptics`): Android one-shot vibrations of 18 ms (light), 40 ms (medium) and 110 ms (heavy). Light pulses are rate-limited. Elsewhere it does nothing. Referencing `Handheld.Vibrate` makes Unity add the VIBRATE permission.
+- **Saving:** best score per difficulty in `ProgressStore`, also covered by `ProgressGuard` in tests.
+- The Editor assembly now references the URP Core and Universal runtimes (for the volume and camera data).
+
 ## Pause menu (developer request, 2026-10-21)
 Request: "add a pause button and menu so i can pause a game and add a 3 second timer after resuming".
 - New run states `Paused` and `Resuming`. `GameManager.Pause()` and `Resume()`. `IsRunActive` covers Playing, Paused and Resuming. The countdown runs on unscaled time, and `Time.timeScale` is 0 until it ends. Slow Time's scale is restored afterwards.

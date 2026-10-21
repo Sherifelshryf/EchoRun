@@ -35,6 +35,9 @@ namespace EchoRun
         [SerializeField] private Button playButton;
         [SerializeField] private Button[] difficultyButtons;
         [SerializeField] private Text difficultyHint;
+        [SerializeField] private Button howToPlayButton;
+        [SerializeField] private GameObject howToPlayPanel;
+        [SerializeField] private Button howToPlayCloseButton;
 
         [Header("Pause")]
         [SerializeField] private Button pauseButton;
@@ -52,6 +55,10 @@ namespace EchoRun
         [SerializeField] private Button menuButton;
         [Tooltip("Announces a power-up unlocked by the run that just ended.")]
         [SerializeField] private Text unlockText;
+        [SerializeField] private Text bestText;
+        [Tooltip("Shown, pulsing, when the run set a new best score.")]
+        [SerializeField] private GameObject newBestBadge;
+        [SerializeField] private float finalScoreCountSeconds = 0.7f;
         [Tooltip("Pause before the game over panel appears, so the impact is visible and a lifted finger can't hit Restart.")]
         [SerializeField] private float gameOverPanelDelay = 0.8f;
 
@@ -72,6 +79,10 @@ namespace EchoRun
         private PowerUpType shownActiveType;
         private string meterText;
         private string meterReadyText;
+        private float displayedScore;
+        private float scoreBump;
+        private float finalCountAge = float.MaxValue;
+        private int finalShown = -1;
         private int shownResumeCount = -1;
         private string[] resumeCountTexts;
 
@@ -107,6 +118,8 @@ namespace EchoRun
             playButton.onClick.AddListener(game.StartRun);
             restartButton.onClick.AddListener(game.StartRun);
             menuButton.onClick.AddListener(game.ReturnToMenu);
+            howToPlayButton.onClick.AddListener(OpenHowToPlay);
+            howToPlayCloseButton.onClick.AddListener(CloseHowToPlay);
             pauseButton.onClick.AddListener(game.Pause);
             resumeButton.onClick.AddListener(game.Resume);
             pauseRestartButton.onClick.AddListener(game.StartRun);
@@ -129,7 +142,8 @@ namespace EchoRun
                 game.DifficultyChanged -= OnDifficultyChanged;
             }
 
-            foreach (Button button in new[] { playButton, restartButton, menuButton, pauseButton, resumeButton, pauseRestartButton, pauseMenuButton })
+            foreach (Button button in new[] { playButton, restartButton, menuButton, pauseButton, resumeButton, pauseRestartButton, pauseMenuButton,
+                         howToPlayButton, howToPlayCloseButton })
             {
                 if (button != null)
                 {
@@ -156,12 +170,7 @@ namespace EchoRun
                 return;
             }
 
-            // Only rebuild strings when the displayed value changes, to avoid per-frame allocations.
-            if (game.Score != shownScore)
-            {
-                shownScore = game.Score;
-                scoreText.text = shownScore.ToString();
-            }
+            UpdateScore(Time.unscaledDeltaTime);
 
             int seconds = Mathf.FloorToInt(game.ElapsedTime);
             if (seconds != shownSeconds)
@@ -177,7 +186,10 @@ namespace EchoRun
             if (game.State == RunState.GameOver && !gameOverPanel.activeSelf
                 && Time.unscaledTime - gameOverAt >= gameOverPanelDelay)
             {
-                finalScoreText.text = "Score " + game.Score;
+                finalCountAge = 0f;
+                finalShown = -1;
+                bestText.text = "BEST  " + game.BestScore;
+                newBestBadge.SetActive(game.IsNewBest);
                 bool unlocked = game.NewlyUnlocked.HasValue;
                 unlockText.gameObject.SetActive(unlocked);
                 if (unlocked)
@@ -188,6 +200,91 @@ namespace EchoRun
                 }
 
                 gameOverPanel.SetActive(true);
+            }
+
+            UpdateGameOverPanel(Time.unscaledDeltaTime);
+        }
+
+        // The HUD score ticks up to the real score and bumps when it grows. Strings are only rebuilt when
+        // the shown number changes.
+        private void UpdateScore(float dt)
+        {
+            int target = game.Score;
+            if (target < displayedScore || shownScore < 0)
+            {
+                displayedScore = target;
+            }
+            else
+            {
+                displayedScore = Mathf.MoveTowards(displayedScore, target, Mathf.Max(80f, (target - displayedScore) * 12f) * dt);
+            }
+
+            int shown = Mathf.RoundToInt(displayedScore);
+            if (shown != shownScore)
+            {
+                if (shown > shownScore && shownScore >= 0)
+                {
+                    scoreBump = 1f;
+                }
+
+                shownScore = shown;
+                scoreText.text = shown.ToString();
+            }
+
+            scoreBump = Mathf.MoveTowards(scoreBump, 0f, dt * 5f);
+            float s = 1f + 0.22f * scoreBump * scoreBump;
+            scoreText.rectTransform.localScale = new Vector3(s, s, 1f);
+        }
+
+        // Final score counts up when the panel appears; a new best pulses.
+        private void UpdateGameOverPanel(float dt)
+        {
+            if (!gameOverPanel.activeSelf)
+            {
+                return;
+            }
+
+            if (finalCountAge < finalScoreCountSeconds)
+            {
+                finalCountAge += dt;
+                float t = Mathf.Clamp01(finalCountAge / finalScoreCountSeconds);
+                int value = Mathf.RoundToInt(game.Score * (1f - (1f - t) * (1f - t)));
+                if (value != finalShown)
+                {
+                    finalShown = value;
+                    finalScoreText.text = value.ToString();
+                }
+            }
+
+            if (newBestBadge.activeSelf)
+            {
+                float pulse = 1f + 0.08f * Mathf.Sin(Time.unscaledTime * 6f);
+                newBestBadge.transform.localScale = new Vector3(pulse, pulse, 1f);
+            }
+        }
+
+        // The menu is hidden while How to Play is open, so its bright title and buttons don't show through.
+        private void OpenHowToPlay()
+        {
+            menuPanel.SetActive(false);
+            howToPlayPanel.SetActive(true);
+        }
+
+        private void CloseHowToPlay()
+        {
+            howToPlayPanel.SetActive(false);
+            menuPanel.SetActive(game.State == RunState.Menu);
+        }
+
+        /// <summary>Bars are rounded sliced images, so they grow by width instead of using Image fill.</summary>
+        private static void SetBar(Image bar, float amount)
+        {
+            amount = Mathf.Clamp01(amount);
+            bar.rectTransform.anchorMax = new Vector2(amount, 1f);
+            bool visible = amount > 0.02f;
+            if (bar.enabled != visible)
+            {
+                bar.enabled = visible;
             }
         }
 
@@ -267,7 +364,7 @@ namespace EchoRun
 
             if (showMeter)
             {
-                meterFill.fillAmount = p.HasShield ? 1f : (float)p.MeterCells / p.MeterTarget;
+                SetBar(meterFill, p.HasShield ? 1f : (float)p.MeterCells / p.MeterTarget);
                 int state = p.HasShield ? 1 : 0;
                 if (state != shownMeterState)
                 {
@@ -293,7 +390,7 @@ namespace EchoRun
                     shownActiveType = p.Active;
                 }
 
-                activeFill.fillAmount = p.Duration > 0f ? Mathf.Clamp01(p.Remaining / p.Duration) : 0f;
+                SetBar(activeFill, p.Duration > 0f ? p.Remaining / p.Duration : 0f);
             }
 
             shownActive = showActive;
@@ -352,6 +449,7 @@ namespace EchoRun
             menuPanel.SetActive(state == RunState.Menu);
             hudRoot.SetActive(state != RunState.Menu);
             gameOverPanel.SetActive(false);
+            howToPlayPanel.SetActive(false);
             pausePanel.SetActive(state == RunState.Paused);
             pauseButton.gameObject.SetActive(state == RunState.Playing || state == RunState.Resuming);
             gameOverAt = Time.unscaledTime;
@@ -367,13 +465,7 @@ namespace EchoRun
         {
             for (int i = 0; i < difficultyButtons.Length; i++)
             {
-                bool selected = i == index;
-                var image = (Image)difficultyButtons[i].targetGraphic;
-                Color c = image.color;
-                c.a = selected ? 1f : 0.18f;
-                image.color = c;
-                Text label = difficultyButtons[i].GetComponentInChildren<Text>();
-                label.color = selected ? game.Config.backgroundColor : Color.white;
+                difficultyButtons[i].GetComponent<NeonButtonFx>().SetSelected(i == index);
             }
 
             difficultyHint.text = game.Config.GetDifficulty(index).description;

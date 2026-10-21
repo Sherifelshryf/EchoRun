@@ -29,6 +29,12 @@ namespace EchoRun
         /// <summary>Playable area in world space, centred on the origin.</summary>
         public Rect Bounds { get; private set; }
 
+        /// <summary>Where the layout puts the camera; screen shake offsets from here.</summary>
+        public Vector2 CameraBasePosition { get; private set; }
+
+        /// <summary>Base grid colour (before ArenaAmbience modulates it).</summary>
+        public Color GridColor => gridColor;
+
         /// <summary>Raised after the arena size changes (for example on rotation or resize).</summary>
         public event Action<Rect> LayoutChanged;
 
@@ -72,6 +78,15 @@ namespace EchoRun
             }
         }
 
+        /// <summary>Cosmetic: the reactive background tints the grid and brightens the border glow.</summary>
+        public void SetMood(Color grid, float borderGlowAlpha)
+        {
+            this.grid.color = grid;
+            Color glowColor = config.arenaBorderColor;
+            glowColor.a *= borderGlowAlpha;
+            borderGlow.color = glowColor;
+        }
+
         /// <summary>Positions the arena visuals and frames the camera. Also used by the editor scene builder.</summary>
         public void Apply(ArenaLayout layout, Camera cam, float borderThickness)
         {
@@ -94,6 +109,8 @@ namespace EchoRun
                 Vector3 p = cam.transform.position;
                 cam.transform.position = new Vector3(layout.CameraPosition.x, layout.CameraPosition.y, p.z);
             }
+
+            CameraBasePosition = layout.CameraPosition;
         }
 
         // Four strips of the given thickness centred on a line `offset` outside the arena edge.

@@ -11,12 +11,17 @@ namespace EchoRun.Tests
     {
         private int unlockedPowerUps;
         private int runsCompleted;
+        private readonly int[] bestScores = new int[8];
 
         [OneTimeSetUp]
         public void SaveProgress()
         {
             unlockedPowerUps = ProgressStore.UnlockedPowerUps;
             runsCompleted = ProgressStore.RunsCompleted;
+            for (int i = 0; i < bestScores.Length; i++)
+            {
+                bestScores[i] = ProgressStore.GetBestScore(i);
+            }
         }
 
         [OneTimeTearDown]
@@ -24,6 +29,11 @@ namespace EchoRun.Tests
         {
             ProgressStore.UnlockedPowerUps = unlockedPowerUps;
             ProgressStore.RunsCompleted = runsCompleted;
+            for (int i = 0; i < bestScores.Length; i++)
+            {
+                ProgressStore.SetBestScore(i, bestScores[i]);
+            }
+
             ProgressStore.Save();
         }
     }

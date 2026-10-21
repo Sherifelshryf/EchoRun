@@ -5,9 +5,10 @@ using UnityEngine.UI;
 namespace EchoRun
 {
     /// <summary>
-    /// Cosmetic feedback only: expanding rings in the world, floating score popups on the canvas and a
-    /// screen flash on death. Reacts to game events and is ticked by GameManager with unscaled time,
-    /// so effects finish even after the run has ended. Uses fixed pools; nothing is created at runtime.
+    /// Cosmetic feedback only: expanding rings and particle sparkles in the world, floating score popups on the
+    /// canvas, screen shake, phone haptics, a screen flash on death and the reactive background (ArenaAmbience).
+    /// Reacts to game events and is ticked by GameManager with unscaled time, so effects finish even after the
+    /// run has ended. Uses fixed pools; nothing is created at runtime.
     /// </summary>
     public class FeedbackController : MonoBehaviour
     {
@@ -17,11 +18,19 @@ namespace EchoRun
         [SerializeField] private Image flash;
         [Tooltip("Name labels that follow power-up orbs (one per orb in the pool).")]
         [SerializeField] private Text[] orbLabels;
+        [Tooltip("World-space particle system used for sparkle bursts (emitted on demand, no continuous emission).")]
+        [SerializeField] private ParticleSystem sparkles;
+        [SerializeField] private ArenaAmbience ambience;
 
         [SerializeField] private float popupDuration = 0.9f;
         [SerializeField] private float popupRise = 1.1f;
         [SerializeField] private float flashDuration = 0.3f;
-        [SerializeField] private float flashPeakAlpha = 0.2f;
+        [SerializeField] private float flashPeakAlpha = 0.12f;
+        [Tooltip("Screen shake on death: world units and real seconds.")]
+        [SerializeField] private float deathShake = 0.28f;
+        [SerializeField] private float deathShakeSeconds = 0.35f;
+        [SerializeField] private float shieldShake = 0.14f;
+        [SerializeField] private float shieldShakeSeconds = 0.22f;
 
         private GameManager game;
         private Camera gameCamera;
@@ -40,6 +49,10 @@ namespace EchoRun
         private RunState lastState;
         private readonly Dictionary<int, string> scorePopupTexts = new Dictionary<int, string>();
         private Camera uiCamera;
+        private float shakeAge = float.MaxValue;
+        private float shakeSeconds;
+        private float shakeAmplitude;
+        private bool cameraOffset;
 
         public void Initialize(GameManager gameManager, Camera cam)
         {
@@ -60,6 +73,7 @@ namespace EchoRun
             game.StateChanged += OnStateChanged;
             game.PowerUps.ShieldGained += OnShieldGained;
             game.PowerUps.ShieldUsed += OnShieldUsed;
+            ambience.Initialize(game);
             Clear();
         }
 
@@ -105,6 +119,8 @@ namespace EchoRun
 
             flash.enabled = false;
             flashAge = float.MaxValue;
+            sparkles.Clear();
+            shakeAge = float.MaxValue;
             lastEchoPhase = EchoPhase.Hidden;
             lastEchoMode = EchoVisualMode.Normal;
             foreach (Text label in orbLabels)
@@ -119,6 +135,7 @@ namespace EchoRun
             if (phase == EchoPhase.Active && lastEchoPhase != EchoPhase.Active)
             {
                 Burst(game.Echo.Position, game.Config.echoColor, 0.3f, 1.6f, 0.5f);
+                Sparkle(game.Echo.Position, game.Config.echoColor, 14, 1f);
             }
 
             lastEchoPhase = phase;
@@ -168,6 +185,9 @@ namespace EchoRun
                 popups[i].gameObject.SetActive(t < 1f);
             }
 
+            ambience.Tick(Time.deltaTime, unscaledDeltaTime);
+            UpdateShake(unscaledDeltaTime);
+
             if (flashAge < flashDuration)
             {
                 flashAge += unscaledDeltaTime;
@@ -185,12 +205,16 @@ namespace EchoRun
             {
                 PowerUpDefinition definition = c.GetPowerUp(pickup.PowerUp);
                 Burst(pickup.Position, definition.color, 0.3f, 1.8f, 0.5f);
+                Sparkle(pickup.Position, definition.color, 22, 1.2f);
                 Popup(game.Player.Position, definition.displayName, definition.color);
+                Haptics.Play(HapticKind.Medium);
                 return;
             }
 
             Color color = pickup.Type == CollectibleType.EnergyCell ? c.energyCellColor : c.resonanceSparkColor;
             Burst(pickup.Position, color, 0.2f, byEcho ? 1.4f : 1.1f, 0.4f);
+            Sparkle(pickup.Position, color, byEcho ? 16 : 12, 1f);
+            Haptics.Play(HapticKind.Light);
             if (byEcho)
             {
                 Burst(game.Echo.Position, c.echoColor, 0.3f, 1.1f, 0.35f);
@@ -229,13 +253,72 @@ namespace EchoRun
         {
             Color c = game.Config.GetPowerUp(PowerUpType.Shield).color;
             Burst(game.Player.Position, c, 0.3f, 1.6f, 0.5f);
+            Sparkle(game.Player.Position, c, 16, 1f);
             Popup(game.Player.Position, game.Config.GetPowerUp(PowerUpType.Shield).displayName, c);
+            Haptics.Play(HapticKind.Medium);
         }
 
         private void OnShieldUsed()
         {
             Burst(game.Player.Position, Color.white, 0.3f, 2.4f, 0.5f);
+            Sparkle(game.Player.Position, Color.white, 24, 1.4f);
             Popup(game.Player.Position, "SHIELD BROKE", Color.white);
+            Shake(shieldShake, shieldShakeSeconds);
+            Haptics.Play(HapticKind.Medium);
+        }
+
+        /// <summary>Emits a burst of glowing particles from a point (allocation-free).</summary>
+        private void Sparkle(Vector2 position, Color color, int count, float speedScale)
+        {
+            var emit = new ParticleSystem.EmitParams
+            {
+                position = new Vector3(position.x, position.y, 0f),
+                startColor = color,
+            };
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (i + Random.value * 0.8f) / count * Mathf.PI * 2f;
+                float speed = Random.Range(1.6f, 4.2f) * speedScale;
+                emit.velocity = new Vector3(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed, 0f);
+                emit.startSize = Random.Range(0.07f, 0.17f);
+                emit.startLifetime = Random.Range(0.3f, 0.6f);
+                sparkles.Emit(emit, 1);
+            }
+        }
+
+        private void Shake(float amplitude, float seconds)
+        {
+            // A stronger shake replaces a weaker one in progress, never the other way round.
+            float remaining = shakeAge < shakeSeconds ? shakeAmplitude * (1f - shakeAge / shakeSeconds) : 0f;
+            if (amplitude < remaining)
+            {
+                return;
+            }
+
+            shakeAmplitude = amplitude;
+            shakeSeconds = seconds;
+            shakeAge = 0f;
+        }
+
+        private void UpdateShake(float unscaledDeltaTime)
+        {
+            Transform cam = gameCamera.transform;
+            Vector2 basePosition = game.Arena.CameraBasePosition;
+            if (shakeAge < shakeSeconds)
+            {
+                shakeAge += unscaledDeltaTime;
+                float fade = 1f - Mathf.Clamp01(shakeAge / shakeSeconds);
+                float t = shakeAge * 38f;
+                Vector2 offset = new Vector2(Mathf.PerlinNoise(t, 0.3f) - 0.5f, Mathf.PerlinNoise(0.7f, t) - 0.5f)
+                    * (2f * shakeAmplitude * fade * fade);
+                cam.position = new Vector3(basePosition.x + offset.x, basePosition.y + offset.y, cam.position.z);
+                cameraOffset = true;
+            }
+            else if (cameraOffset)
+            {
+                cam.position = new Vector3(basePosition.x, basePosition.y, cam.position.z);
+                cameraOffset = false;
+            }
         }
 
         // Keeps a name label under each active power-up orb so players can read what it does.
@@ -290,6 +373,11 @@ namespace EchoRun
             {
                 Burst(game.Player.Position, Color.white, 0.2f, 2.6f, 0.6f);
                 Burst(game.Echo.Position, game.Config.echoColor, 0.2f, 2.0f, 0.6f);
+                Sparkle(game.Player.Position, game.Config.playerColor, 36, 1.6f);
+                Sparkle(game.Echo.Position, game.Config.echoColor, 28, 1.3f);
+                ambience.Ripple(game.Player.Position, game.Config.resonanceSparkColor);
+                Shake(deathShake, deathShakeSeconds);
+                Haptics.Play(HapticKind.Heavy);
                 Color tint = game.Config.echoColor;
                 tint.a = flashPeakAlpha;
                 flash.color = tint;

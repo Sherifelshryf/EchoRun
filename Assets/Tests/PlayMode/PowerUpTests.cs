@@ -233,7 +233,11 @@ namespace EchoRun.Tests
 
             game.PowerUps.Grant(PowerUpType.SlowTime);
             game.EndRun();
-            Assert.AreEqual(1f, Time.timeScale, "restored at game over");
+            Assert.IsFalse(game.PowerUps.IsActive(PowerUpType.SlowTime), "Slow Time ends at game over");
+
+            // The brief death slow motion then eases back to normal speed.
+            yield return new WaitForSecondsRealtime(0.7f);
+            Assert.AreEqual(1f, Time.timeScale, "restored after game over");
         }
 
         [UnityTest]

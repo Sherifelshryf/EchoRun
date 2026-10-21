@@ -42,10 +42,16 @@ namespace EchoRun
         [Tooltip("Debug/testing aid: when off, no power-ups appear and no unlocks are earned.")]
         [SerializeField] private bool powerUpsEnabled = true;
 
+        [Tooltip("Slow motion right after a death: time scale at the moment of impact, easing back to normal.")]
+        [Range(0.05f, 1f)] [SerializeField] private float deathSlowMoScale = 0.2f;
+        [Tooltip("Real seconds the death slow motion takes to ease back to normal speed.")]
+        [Min(0f)] [SerializeField] private float deathSlowMoSeconds = 0.45f;
+
         [Tooltip("Where the player starts each run, as a fraction of arena height measured from the bottom edge.")]
         [Range(0f, 1f)] [SerializeField] private float playerStartHeight = 0.3f;
 
         private int runCount;
+        private float deathSlowMoRemaining;
 
         public RunState State { get; private set; } = RunState.Menu;
 
@@ -67,6 +73,12 @@ namespace EchoRun
         public FeedbackController Feedback => feedback;
         public Camera GameCamera => gameCamera;
         public PowerUpState PowerUps { get; private set; }
+
+        /// <summary>Best score on the current difficulty, including the run that just ended.</summary>
+        public int BestScore { get; private set; }
+
+        /// <summary>True when the run that just ended set a new best score.</summary>
+        public bool IsNewBest { get; private set; }
 
         /// <summary>Power-up unlocked by the run that just ended, if any (shown on the game over screen).</summary>
         public PowerUpType? NewlyUnlocked { get; private set; }
@@ -178,6 +190,14 @@ namespace EchoRun
                     Time.timeScale = PowerUps.IsActive(PowerUpType.SlowTime) ? config.slowTimeScale : 1f;
                     SetState(RunState.Playing);
                 }
+            }
+
+            // Death slow motion eases back to normal speed (cosmetic: gameplay has already stopped).
+            if (deathSlowMoRemaining > 0f)
+            {
+                deathSlowMoRemaining = Mathf.Max(0f, deathSlowMoRemaining - Time.unscaledDeltaTime);
+                float t = 1f - deathSlowMoRemaining / deathSlowMoSeconds;
+                Time.timeScale = Mathf.Lerp(deathSlowMoScale, 1f, t * t);
             }
 
             TickGameplay(Time.deltaTime, Time.unscaledDeltaTime);
@@ -362,7 +382,9 @@ namespace EchoRun
             }
 
             PowerUps.EndActive();
-            Time.timeScale = 1f;
+            deathSlowMoRemaining = deathSlowMoSeconds;
+            Time.timeScale = deathSlowMoSeconds > 0f ? deathSlowMoScale : 1f;
+            RecordBestScore();
             RecordRunCompleted();
             SetState(RunState.GameOver);
         }
@@ -371,6 +393,18 @@ namespace EchoRun
         {
             ResetRun();
             SetState(RunState.Menu);
+        }
+
+        private void RecordBestScore()
+        {
+            int previous = ProgressStore.GetBestScore(DifficultyIndex);
+            IsNewBest = Score > previous;
+            BestScore = Mathf.Max(previous, Score);
+            if (IsNewBest)
+            {
+                ProgressStore.SetBestScore(DifficultyIndex, Score);
+                ProgressStore.Save();
+            }
         }
 
         /// <summary>One power-up unlocks per completed run, in GameConfig.powerUpUnlockOrder. Saved locally.</summary>
@@ -397,6 +431,9 @@ namespace EchoRun
         private void ResetRun()
         {
             ResumeCountdownRemaining = 0f;
+            deathSlowMoRemaining = 0f;
+            IsNewBest = false;
+            BestScore = ProgressStore.GetBestScore(DifficultyIndex);
             ElapsedTime = 0f;
             Score = 0;
             Time.timeScale = 1f;
