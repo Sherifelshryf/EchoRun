@@ -60,8 +60,8 @@ namespace EchoRun.Tests
             cam.Render();
             RenderTexture previous = RenderTexture.active;
             RenderTexture.active = target;
-            var texture = new Texture2D(Width, Height, TextureFormat.RGB24, false);
-            texture.ReadPixels(new Rect(0f, 0f, Width, Height), 0, 0);
+            var texture = new Texture2D(target.width, target.height, TextureFormat.RGB24, false);
+            texture.ReadPixels(new Rect(0f, 0f, target.width, target.height), 0, 0);
             texture.Apply();
             RenderTexture.active = previous;
             Directory.CreateDirectory(Folder);
@@ -98,6 +98,12 @@ namespace EchoRun.Tests
                 yield return new WaitForSecondsRealtime(0.4f);
                 Capture("00b_how_to_play");
                 GameObject.Find("HowToPlayPanel/CloseButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+
+                GameObject.Find("UI/SafeArea/MenuPanel/SettingsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.4f);
+                Capture("00c_settings");
+                GameObject.Find("UI/SafeArea/SettingsPanel/DoneButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
                 yield return null;
 
                 game.EchoCollisionEnabled = false;
@@ -206,6 +212,78 @@ namespace EchoRun.Tests
             }
             finally
             {
+                cam.targetTexture = null;
+                target.Release();
+            }
+        }
+
+        /// <summary>Swarm in landscape: a joystick run that collects orbs until several echoes trail the player.</summary>
+        [UnityTest]
+        public IEnumerator CaptureSwarmLandscape()
+        {
+            mouse = InputSystem.AddDevice<Mouse>();
+            yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
+            yield return null;
+            game = Object.FindAnyObjectByType<GameManager>();
+            cam = Camera.main;
+
+            target = new RenderTexture(Height, Width, 24);
+            cam.targetTexture = target;
+            var canvas = Object.FindAnyObjectByType<HUDController>().GetComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = cam;
+            canvas.planeDistance = 1f;
+            canvas.sortingOrder = 100;
+            yield return null;
+            yield return null;
+
+            try
+            {
+                game.SetGameMode(GameMode.Swarm);
+                yield return null;
+                Capture("20_swarm_menu_landscape");
+
+                game.EchoCollisionEnabled = false;
+                game.StartRun();
+                yield return null;
+                Vector2 thumb = new Vector2(Height * 0.75f, Width * 0.35f);
+                Move(mouse.position, thumb);
+                Press(mouse.leftButton);
+                float radius = game.Player.JoystickRadiusPixels;
+                float nextOrb = 1.2f;
+                float started = Time.realtimeSinceStartup;
+                while (game.ElapsedTime < 9f)
+                {
+                    Assert.Less(Time.realtimeSinceStartup - started, 30f, "timed out");
+                    float a = game.ElapsedTime * 2.3f;
+                    Move(mouse.position, thumb + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * radius * 0.85f);
+                    if (game.ElapsedTime >= nextOrb)
+                    {
+                        nextOrb += 1.4f;
+                        foreach (Collectible cell in game.Collectibles.EnergyCells)
+                        {
+                            if (cell.IsActive)
+                            {
+                                cell.Despawn();
+                            }
+                        }
+
+                        game.Collectibles.SpawnAt(CollectibleType.EnergyCell, game.Player.Position, game.ElapsedTime);
+                    }
+
+                    yield return null;
+                }
+
+                Capture("21_swarm_play");
+                Release(mouse.leftButton);
+                game.EndRun();
+                yield return new WaitForSecondsRealtime(1.2f);
+                Capture("22_swarm_caught");
+                game.ReturnToMenu();
+            }
+            finally
+            {
+                ProgressStore.SelectedMode = (int)GameMode.Classic;
                 cam.targetTexture = null;
                 target.Release();
             }

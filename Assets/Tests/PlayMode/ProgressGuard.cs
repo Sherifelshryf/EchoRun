@@ -12,6 +12,13 @@ namespace EchoRun.Tests
         private int unlockedPowerUps;
         private int runsCompleted;
         private readonly int[] bestScores = new int[8];
+        private float sfxVolume;
+        private float musicVolume;
+        private bool vibration;
+        private bool glow;
+        private bool joystick;
+        private int swarmBest;
+        private int mode;
 
         [OneTimeSetUp]
         public void SaveProgress()
@@ -22,6 +29,18 @@ namespace EchoRun.Tests
             {
                 bestScores[i] = ProgressStore.GetBestScore(i);
             }
+
+            sfxVolume = SettingsStore.SfxVolume;
+            musicVolume = SettingsStore.MusicVolume;
+            vibration = SettingsStore.Vibration;
+            glow = SettingsStore.Glow;
+            joystick = SettingsStore.Joystick;
+            swarmBest = ProgressStore.SwarmBestScore;
+            mode = ProgressStore.SelectedMode;
+
+            // Tests assume Classic with finger-follow steering, whatever the developer last played.
+            ProgressStore.SelectedMode = (int)GameMode.Classic;
+            SettingsStore.Joystick = false;
         }
 
         [OneTimeTearDown]
@@ -33,6 +52,14 @@ namespace EchoRun.Tests
             {
                 ProgressStore.SetBestScore(i, bestScores[i]);
             }
+
+            SettingsStore.SfxVolume = sfxVolume;
+            SettingsStore.MusicVolume = musicVolume;
+            SettingsStore.Vibration = vibration;
+            SettingsStore.Glow = glow;
+            SettingsStore.Joystick = joystick;
+            ProgressStore.SwarmBestScore = swarmBest;
+            ProgressStore.SelectedMode = mode;
 
             ProgressStore.Save();
         }

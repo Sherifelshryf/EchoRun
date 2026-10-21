@@ -35,6 +35,19 @@ namespace EchoRun
         [SerializeField] private Button playButton;
         [SerializeField] private Button[] difficultyButtons;
         [SerializeField] private Text difficultyHint;
+        [Tooltip("CLASSIC and SWARM, in GameMode order.")]
+        [SerializeField] private Button[] modeButtons;
+        [Tooltip("Holds the difficulty buttons; hidden for Swarm (it has no difficulty levels).")]
+        [SerializeField] private GameObject difficultyRow;
+        [SerializeField] [TextArea] private string swarmDescription = "Every orb adds an echo of you. Don't get caught.";
+
+        [Header("Swarm")]
+        [Tooltip("Echo count in the HUD bar during Swarm runs.")]
+        [SerializeField] private Text echoCountText;
+
+        [Header("Joystick")]
+        [SerializeField] private RectTransform joystickRoot;
+        [SerializeField] private RectTransform joystickKnob;
         [SerializeField] private Button howToPlayButton;
         [SerializeField] private GameObject howToPlayPanel;
         [SerializeField] private Button howToPlayCloseButton;
@@ -48,6 +61,9 @@ namespace EchoRun
         [Tooltip("Big 3-2-1 shown over the arena after Resume.")]
         [SerializeField] private Text resumeCountdownText;
 
+        [Header("Settings")]
+        [SerializeField] private SettingsController settings;
+
         [Header("Game over")]
         [SerializeField] private GameObject gameOverPanel;
         [SerializeField] private Text finalScoreText;
@@ -55,6 +71,8 @@ namespace EchoRun
         [SerializeField] private Button menuButton;
         [Tooltip("Announces a power-up unlocked by the run that just ended.")]
         [SerializeField] private Text unlockText;
+        [SerializeField] private Text gameOverTitle;
+        [SerializeField] private Text gameOverCause;
         [SerializeField] private Text bestText;
         [Tooltip("Shown, pulsing, when the run set a new best score.")]
         [SerializeField] private GameObject newBestBadge;
@@ -83,6 +101,9 @@ namespace EchoRun
         private float scoreBump;
         private float finalCountAge = float.MaxValue;
         private int finalShown = -1;
+        private int shownEchoCount = -1;
+        private string classicCause;
+        private RectTransform joystickParent;
         private int shownResumeCount = -1;
         private string[] resumeCountTexts;
 
@@ -130,6 +151,17 @@ namespace EchoRun
                 difficultyButtons[i].onClick.AddListener(() => game.SetDifficulty(index));
             }
 
+            settings.Initialize(game, cam);
+            classicCause = gameOverCause.text;
+            joystickParent = (RectTransform)joystickRoot.parent;
+            for (int i = 0; i < modeButtons.Length; i++)
+            {
+                var mode = (GameMode)i;
+                modeButtons[i].onClick.AddListener(() => game.SetGameMode(mode));
+            }
+
+            game.ModeChanged += OnModeChanged;
+            OnModeChanged(game.Mode);
             OnDifficultyChanged(game.DifficultyIndex);
             OnStateChanged(game.State);
         }
@@ -140,6 +172,7 @@ namespace EchoRun
             {
                 game.StateChanged -= OnStateChanged;
                 game.DifficultyChanged -= OnDifficultyChanged;
+                game.ModeChanged -= OnModeChanged;
             }
 
             foreach (Button button in new[] { playButton, restartButton, menuButton, pauseButton, resumeButton, pauseRestartButton, pauseMenuButton,
@@ -148,6 +181,17 @@ namespace EchoRun
                 if (button != null)
                 {
                     button.onClick.RemoveAllListeners();
+                }
+            }
+
+            if (modeButtons != null)
+            {
+                foreach (Button button in modeButtons)
+                {
+                    if (button != null)
+                    {
+                        button.onClick.RemoveAllListeners();
+                    }
                 }
             }
 
@@ -180,6 +224,8 @@ namespace EchoRun
             }
 
             UpdateEchoCues();
+            UpdateSwarm();
+            UpdateJoystick();
             UpdatePowerUps();
             UpdateResumeCountdown();
 
@@ -187,6 +233,11 @@ namespace EchoRun
                 && Time.unscaledTime - gameOverAt >= gameOverPanelDelay)
             {
                 finalCountAge = 0f;
+                bool swarm = game.Mode == GameMode.Swarm;
+                gameOverTitle.text = swarm ? "CAUGHT" : "RUN OVER";
+                gameOverCause.text = swarm
+                    ? "One of your " + game.Swarm.ActiveCount + (game.Swarm.ActiveCount == 1 ? " echo" : " echoes") + " caught you."
+                    : classicCause;
                 finalShown = -1;
                 bestText.text = "BEST  " + game.BestScore;
                 newBestBadge.SetActive(game.IsNewBest);
@@ -292,7 +343,8 @@ namespace EchoRun
         {
             float t = game.ElapsedTime;
             float delay = game.Config.echoDelay;
-            bool playing = game.IsRunActive;
+            // Classic only: Swarm echoes have their own cues (see FeedbackController and AudioManager).
+            bool playing = game.IsRunActive && game.Mode == GameMode.Classic;
 
             // Banner: 0 = hidden, 1..n = countdown, -2 = warning.
             int banner = 0;
@@ -468,7 +520,62 @@ namespace EchoRun
                 difficultyButtons[i].GetComponent<NeonButtonFx>().SetSelected(i == index);
             }
 
-            difficultyHint.text = game.Config.GetDifficulty(index).description;
+            if (game.Mode == GameMode.Classic)
+            {
+                difficultyHint.text = game.Config.GetDifficulty(index).description;
+            }
+        }
+
+        private void OnModeChanged(GameMode mode)
+        {
+            for (int i = 0; i < modeButtons.Length; i++)
+            {
+                modeButtons[i].GetComponent<NeonButtonFx>().SetSelected(i == (int)mode);
+            }
+
+            difficultyRow.SetActive(mode == GameMode.Classic);
+            difficultyHint.text = mode == GameMode.Swarm ? swarmDescription : game.Config.GetDifficulty(game.DifficultyIndex).description;
+        }
+
+        private void UpdateSwarm()
+        {
+            bool show = game.Mode == GameMode.Swarm && game.State != RunState.Menu;
+            if (echoCountText.gameObject.activeSelf != show)
+            {
+                echoCountText.gameObject.SetActive(show);
+            }
+
+            int count = show ? game.Swarm.ActiveCount : -1;
+            if (show && count != shownEchoCount)
+            {
+                echoCountText.text = "ECHOES  " + count;
+            }
+
+            shownEchoCount = count;
+        }
+
+        // The floating stick: shown where the thumb went down, knob following the tilt.
+        private void UpdateJoystick()
+        {
+            PlayerController player = game.Player;
+            bool show = player.JoystickActive && game.State == RunState.Playing;
+            if (joystickRoot.gameObject.activeSelf != show)
+            {
+                joystickRoot.gameObject.SetActive(show);
+            }
+
+            if (!show)
+            {
+                return;
+            }
+
+            float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
+            float radius = player.JoystickRadiusPixels / scale;
+            Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(joystickParent, player.JoystickOrigin, uiCamera, out Vector2 local);
+            joystickRoot.anchoredPosition = local;
+            joystickRoot.sizeDelta = new Vector2(radius * 2f, radius * 2f);
+            joystickKnob.anchoredPosition = player.JoystickTilt * radius;
         }
     }
 }

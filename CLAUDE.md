@@ -28,10 +28,12 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 - Unity batch mode (needs the Editor **closed** on this project):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -executeMethod EchoRun.EditorTools.GameSceneBuilder.BuildFromCommandLine -logFile Logs/batch_build.log -quit`
 - PlayMode tests that drive virtual input must derive from `GameInputTestFixture` (it caps them at 60 fps; uncapped batch frame rates break the Input System test clock) and should wait on observable state, not frame counts.
+- Game mode and the Joystick setting are saved preferences: `ProgressGuard` forces Classic and finger steering for the test session, and tests that change them reset them in `TearDown`.
 - PlayMode tests that don't test power-ups set `game.PowerUpsEnabled = false` (random orbs make results non-deterministic). Saved progress is snapshotted and restored by `ProgressGuard`.
 - After visual changes, review `Logs/Previews/Run/*.png` (written by `RunCaptureTests` during the PlayMode run). Don't claim something "looks right" without looking.
 - Test APK (Editor closed; takes about 7 min and writes `Builds/EchoRun.apk`, debug-signed):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -buildTarget Android -executeMethod EchoRun.EditorTools.AndroidBuild.BuildApkFromCommandLine -logFile Logs/batch_android.log -quit`
+- Audio: `python Tools/generate_audio.py` regenerates `Assets/Audio` (the WAVs are generated; don't hand-edit them). Batch mode has no audio output, so tests check `AudioManager`'s bookkeeping (`TimesPlayed`, `LayerVolume`, `MusicCutoff`).
 - Tests (Editor closed, no `-quit`): add `-runTests -testPlatform EditMode|PlayMode -testResults Logs/<platform>-results.xml` to the batch command. Tests live in `Assets/Tests/{EditMode,PlayMode}`.
 - Layout previews (Editor closed, without `-nographics`): `-executeMethod EchoRun.EditorTools.PreviewCapture.CaptureFromCommandLine`, then look at `Logs/Previews/*.png`.
 - When the Editor is open, read its log at `%LOCALAPPDATA%\Unity\Editor\Editor.log` for compile errors (`error CS`).

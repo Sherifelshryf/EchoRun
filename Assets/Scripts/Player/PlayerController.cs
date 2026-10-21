@@ -32,6 +32,8 @@ namespace EchoRun
         private bool pointerWasPressed;
         private bool pressBeganOverUI;
         private bool steering;
+        private Vector2 joystickOrigin;
+        private Vector2 joystickTilt;
 
         public Vector2 Position => transform.position;
         public float Radius => config.playerRadius;
@@ -41,6 +43,24 @@ namespace EchoRun
 
         /// <summary>Whether the pointer was held down at the last tick (steering or not).</summary>
         public bool IsPressHeld => pointerWasPressed;
+
+        /// <summary>
+        /// Floating joystick instead of finger-follow: the stick appears where the press began and the orb moves
+        /// in its direction, faster with more tilt (Swarm always; Classic when the Joystick setting is on).
+        /// </summary>
+        public bool UseJoystick { get; set; }
+
+        /// <summary>True while the joystick is steering (for the on-screen stick).</summary>
+        public bool JoystickActive => steering && UseJoystick;
+
+        /// <summary>Joystick centre in screen pixels (follows the thumb if it slides past the rim).</summary>
+        public Vector2 JoystickOrigin => joystickOrigin;
+
+        /// <summary>Stick deflection, length 0..1.</summary>
+        public Vector2 JoystickTilt => joystickTilt;
+
+        /// <summary>Thumb travel for full tilt, in screen pixels.</summary>
+        public float JoystickRadiusPixels => config.joystickRadius * Mathf.Min(Screen.width, Screen.height);
 
         public void Initialize(GameConfig gameConfig, Arena gameArena, Camera cam)
         {
@@ -100,11 +120,14 @@ namespace EchoRun
             if (pressBegan)
             {
                 pressBeganOverUI = IsOverUI(screenPosition);
+                joystickOrigin = screenPosition;
+                joystickTilt = Vector2.zero;
             }
 
             if (!controlEnabled || !pressed)
             {
                 steering = false;
+                joystickTilt = Vector2.zero;
                 return;
             }
 
@@ -118,8 +141,42 @@ namespace EchoRun
                 return;
             }
 
+            if (UseJoystick)
+            {
+                SteerWithJoystick(screenPosition, deltaTime);
+                return;
+            }
+
             Vector2 target = gameCamera.ScreenToWorldPoint(screenPosition);
             Vector2 next = MovementMath.Step(Position, target, config.playerMaxSpeed, config.playerFollowSharpness, deltaTime);
+            transform.position = arena.Clamp(next, Radius);
+        }
+
+        private void SteerWithJoystick(Vector2 screenPosition, float deltaTime)
+        {
+            float radius = Mathf.Max(1f, JoystickRadiusPixels);
+            Vector2 offset = screenPosition - joystickOrigin;
+            float length = offset.magnitude;
+            float slack = radius * Mathf.Max(1f, config.joystickFollowSlack);
+            if (length > slack)
+            {
+                // Only a thumb well past the rim drags the stick along, so the base stays put in normal play.
+                joystickOrigin = screenPosition - offset / length * slack;
+                offset = screenPosition - joystickOrigin;
+                length = slack;
+            }
+
+            // Anywhere past the rim is full tilt.
+            float tilt = Mathf.Min(1f, length / radius);
+            joystickTilt = length > 0f ? offset / length * tilt : Vector2.zero;
+            float dead = config.joystickDeadZone;
+            if (tilt <= dead)
+            {
+                return;
+            }
+
+            float speed = config.joystickSpeed * (tilt - dead) / (1f - dead);
+            Vector2 next = Position + offset / length * (speed * deltaTime);
             transform.position = arena.Clamp(next, Radius);
         }
 

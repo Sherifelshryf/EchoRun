@@ -17,6 +17,15 @@ namespace EchoRun
         Resuming,
     }
 
+    public enum GameMode
+    {
+        /// <summary>One echo 5 s behind you, pickups, sparks and power-ups. Portrait, finger-follow (or joystick setting).</summary>
+        Classic,
+
+        /// <summary>Every orb adds an echo that replays your run from its start. Landscape, floating joystick.</summary>
+        Swarm,
+    }
+
     /// <summary>
     /// Owns run state, score, elapsed time and power-up rules, and initialises the other scene systems explicitly
     /// (instead of relying on script execution order).
@@ -32,6 +41,8 @@ namespace EchoRun
         [SerializeField] private CollectibleSpawner collectibles;
         [SerializeField] private EchoRoute route;
         [SerializeField] private FeedbackController feedback;
+        [SerializeField] private AudioManager sound;
+        [SerializeField] private SwarmMode swarm;
 
         [Tooltip("Debug/testing aid: when off, touching the echo doesn't end the run.")]
         [SerializeField] private bool echoCollisionEnabled = true;
@@ -52,6 +63,7 @@ namespace EchoRun
 
         private int runCount;
         private float deathSlowMoRemaining;
+        private float ignoreFocusLossUntil;
 
         public RunState State { get; private set; } = RunState.Menu;
 
@@ -71,6 +83,11 @@ namespace EchoRun
         public CollectibleSpawner Collectibles => collectibles;
         public EchoRoute Route => route;
         public FeedbackController Feedback => feedback;
+        public AudioManager Sound => sound;
+        public SwarmMode Swarm => swarm;
+
+        /// <summary>Selected mode (remembered between sessions). Applies from the next run.</summary>
+        public GameMode Mode { get; private set; }
         public Camera GameCamera => gameCamera;
         public PowerUpState PowerUps { get; private set; }
 
@@ -110,6 +127,7 @@ namespace EchoRun
 
         public event Action<RunState> StateChanged;
         public event Action<int> DifficultyChanged;
+        public event Action<GameMode> ModeChanged;
 
         /// <summary>Raised for every pickup that pays out: (pickup, collected by echo, points awarded after multipliers).</summary>
         public event Action<Collectible, bool, int> PickupCollected;
@@ -117,7 +135,7 @@ namespace EchoRun
         private void Awake()
         {
             if (config == null || arena == null || gameCamera == null || hud == null || player == null || echo == null || collectibles == null
-                || route == null || feedback == null)
+                || route == null || feedback == null || sound == null || swarm == null)
             {
                 Debug.LogError("[GameManager] Missing scene references. Rebuild the scene via Echo Run > Rebuild Game Scene.", this);
                 enabled = false;
@@ -136,11 +154,13 @@ namespace EchoRun
             arena.Initialize(config, gameCamera);
             player.Initialize(config, arena, gameCamera);
 
-            // The history must cover the delay plus the extra lag Echo Freeze can add.
-            // Changing echo timing in GameConfig takes effect on the next scene load.
+            // The history must cover the Classic delay plus the extra lag Echo Freeze can add, and a whole Swarm run
+            // (Swarm echoes replay from the start). Changing echo timing in GameConfig takes effect on the next scene load.
+            float historySeconds = Mathf.Max(config.echoDelay + config.maxEchoExtraLag, config.swarmHistorySeconds);
             EchoHistory = new EchoRecorder(
-                EchoRecorder.CapacityFor(config.echoDelay + config.maxEchoExtraLag, config.echoHistoryBufferSeconds, config.echoSampleInterval),
+                EchoRecorder.CapacityFor(historySeconds, config.echoHistoryBufferSeconds, config.echoSampleInterval),
                 config.echoSampleInterval);
+            Mode = ProgressStore.SelectedMode == (int)GameMode.Swarm ? GameMode.Swarm : GameMode.Classic;
             PowerUps = new PowerUpState(config);
             PowerUps.Activated += OnPowerUpActivated;
             PowerUps.Ended += OnPowerUpEnded;
@@ -149,9 +169,11 @@ namespace EchoRun
             collectibles.Initialize(config, arena, EchoHistory, player, echo, PowerUps);
             collectibles.Collected += OnCollected;
             route.Initialize(config, EchoHistory);
+            swarm.Initialize(config, arena, EchoHistory, collectibles, player);
             feedback.Initialize(this, gameCamera);
+            sound.Initialize(this);
 
-            ResetRun();
+            ResetRun(false);
             hud.Initialize(this, gameCamera);
             SetState(RunState.Menu);
         }
@@ -202,12 +224,13 @@ namespace EchoRun
 
             TickGameplay(Time.deltaTime, Time.unscaledDeltaTime);
             feedback.Tick(Time.unscaledDeltaTime);
+            sound.Tick(Time.unscaledDeltaTime);
         }
 
         // Leaving the app (home button, a call) pauses the run instead of letting it play on unseen.
         private void OnApplicationPause(bool paused)
         {
-            if (paused)
+            if (paused && Time.realtimeSinceStartup >= ignoreFocusLossUntil)
             {
                 Pause();
             }
@@ -217,7 +240,7 @@ namespace EchoRun
         {
             // On phones, pulling down the notification shade only removes focus. Desktop and the Editor ignore
             // focus so clicking another window doesn't interrupt a run.
-            if (!hasFocus && Application.isMobilePlatform)
+            if (!hasFocus && Application.isMobilePlatform && Time.realtimeSinceStartup >= ignoreFocusLossUntil)
             {
                 Pause();
             }
@@ -237,6 +260,12 @@ namespace EchoRun
 
             ElapsedTime += deltaTime;
             EchoHistory.Record(ElapsedTime, player.Position);
+            if (Mode == GameMode.Swarm)
+            {
+                TickSwarm(deltaTime, playerFrom, echoFrom);
+                return;
+            }
+
             echo.Tick(ElapsedTime, deltaTime, PowerUps.EchoFrozen);
 
             // An echo that only just became active has no meaningful previous position to sweep from.
@@ -257,6 +286,20 @@ namespace EchoRun
             PowerUps.Tick(realDeltaTime);
             UpdateEffectVisuals();
             route.Tick(ElapsedTime, echo.PlaybackTime);
+        }
+
+        // Swarm frame order: echoes, then collision with any of them, then the orb.
+        private void TickSwarm(float deltaTime, Vector2 playerFrom, Vector2 echoFrom)
+        {
+            swarm.Tick(ElapsedTime, deltaTime);
+            if (echoCollisionEnabled && swarm.HitsPlayer(playerFrom, player.Position, EchoHitDistance))
+            {
+                EndRun();
+                return;
+            }
+
+            collectibles.Tick(ElapsedTime, deltaTime, playerFrom, echoFrom);
+            swarm.EnsureOrb(ElapsedTime);
         }
 
         private void UpdateEffectVisuals()
@@ -284,6 +327,14 @@ namespace EchoRun
         {
             if (State != RunState.Playing)
             {
+                return;
+            }
+
+            if (Mode == GameMode.Swarm)
+            {
+                Score += config.swarmOrbScore;
+                swarm.OnOrbCollected(ElapsedTime);
+                PickupCollected?.Invoke(collectible, byEcho, config.swarmOrbScore);
                 return;
             }
 
@@ -333,6 +384,21 @@ namespace EchoRun
             DifficultyChanged?.Invoke(DifficultyIndex);
         }
 
+        /// <summary>Changes the mode for the next run (and remembers it). Ignored during a run.</summary>
+        public void SetGameMode(GameMode mode)
+        {
+            if (IsRunActive)
+            {
+                return;
+            }
+
+            Mode = mode;
+            ProgressStore.SelectedMode = (int)mode;
+            ProgressStore.Save();
+            BestScore = BestFor(mode);
+            ModeChanged?.Invoke(mode);
+        }
+
         public void StartRun()
         {
             if (State == RunState.Playing)
@@ -340,7 +406,7 @@ namespace EchoRun
                 return;
             }
 
-            ResetRun();
+            ResetRun(true);
             EchoHistory.Record(0f, player.Position);
             SetState(RunState.Playing);
         }
@@ -385,26 +451,69 @@ namespace EchoRun
             deathSlowMoRemaining = deathSlowMoSeconds;
             Time.timeScale = deathSlowMoSeconds > 0f ? deathSlowMoScale : 1f;
             RecordBestScore();
-            RecordRunCompleted();
+            if (Mode == GameMode.Classic)
+            {
+                RecordRunCompleted();
+            }
+            else
+            {
+                NewlyUnlocked = null;
+            }
+
             SetState(RunState.GameOver);
         }
 
         public void ReturnToMenu()
         {
-            ResetRun();
+            ResetRun(false);
             SetState(RunState.Menu);
+        }
+
+        /// <summary>Best score for a mode (Classic: on the selected difficulty).</summary>
+        public int BestFor(GameMode mode)
+        {
+            return mode == GameMode.Swarm ? ProgressStore.SwarmBestScore : ProgressStore.GetBestScore(DifficultyIndex);
         }
 
         private void RecordBestScore()
         {
-            int previous = ProgressStore.GetBestScore(DifficultyIndex);
+            int previous = BestFor(Mode);
             IsNewBest = Score > previous;
             BestScore = Mathf.Max(previous, Score);
             if (IsNewBest)
             {
-                ProgressStore.SetBestScore(DifficultyIndex, Score);
+                if (Mode == GameMode.Swarm)
+                {
+                    ProgressStore.SwarmBestScore = Score;
+                }
+                else
+                {
+                    ProgressStore.SetBestScore(DifficultyIndex, Score);
+                }
+
                 ProgressStore.Save();
             }
+        }
+
+        // Swarm plays in landscape (on phones the screen rotates); the menu and Classic stay portrait.
+        // The orientation is forced: auto-rotation would wait for the player to turn the phone and never happens
+        // with rotation lock on (found on device, 2026-10-21).
+        private void SetLandscape(bool landscape)
+        {
+            arena.Landscape = landscape;
+            ScreenOrientation wanted = landscape ? ScreenOrientation.LandscapeLeft : ScreenOrientation.Portrait;
+            if (!Application.isMobilePlatform || Screen.orientation == wanted)
+            {
+                return;
+            }
+
+            // Rotating can briefly take focus from the app; don't let that auto-pause the run that is starting.
+            ignoreFocusLossUntil = Time.realtimeSinceStartup + 1.5f;
+            Screen.autorotateToPortrait = false;
+            Screen.autorotateToPortraitUpsideDown = false;
+            Screen.autorotateToLandscapeLeft = false;
+            Screen.autorotateToLandscapeRight = false;
+            Screen.orientation = wanted;
         }
 
         /// <summary>One power-up unlocks per completed run, in GameConfig.powerUpUnlockOrder. Saved locally.</summary>
@@ -428,29 +537,37 @@ namespace EchoRun
             ProgressStore.Save();
         }
 
-        private void ResetRun()
+        /// <param name="forRun">True when a run is about to start (Swarm then switches to landscape); false for the menu.</param>
+        private void ResetRun(bool forRun)
         {
+            bool swarmRun = forRun && Mode == GameMode.Swarm;
+            SetLandscape(swarmRun);
             ResumeCountdownRemaining = 0f;
             deathSlowMoRemaining = 0f;
             IsNewBest = false;
-            BestScore = ProgressStore.GetBestScore(DifficultyIndex);
+            BestScore = BestFor(Mode);
             ElapsedTime = 0f;
             Score = 0;
             Time.timeScale = 1f;
             Rect b = arena.Bounds;
-            player.ResetTo(new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
+            // Swarm starts in the centre: echoes emerge from the start point, and the centre survives the rotation.
+            player.ResetTo(swarmRun ? b.center : new Vector2(b.center.x, b.yMin + b.height * playerStartHeight));
+            player.UseJoystick = swarmRun || SettingsStore.Joystick;
             EchoHistory.Clear();
             echo.ResetEcho();
             route.Clear();
             route.SetVisibleSeconds(Difficulty.routeVisibleSeconds);
 
             int orderLength = config.powerUpUnlockOrder != null ? config.powerUpUnlockOrder.Length : 0;
-            PowerUps.UnlockedCount = !powerUpsEnabled ? 0 : unlockAllPowerUps ? orderLength : ProgressStore.UnlockedPowerUps;
+            PowerUps.UnlockedCount = !powerUpsEnabled || swarmRun ? 0 : unlockAllPowerUps ? orderLength : ProgressStore.UnlockedPowerUps;
             PowerUps.ResetForRun(Mathf.CeilToInt(config.shieldMeterCells * Difficulty.powerUpRarity));
             UpdateEffectVisuals();
 
             runCount++;
-            collectibles.ResetSpawner(unchecked(Environment.TickCount + runCount * 7919), Difficulty.powerUpRarity);
+            int seed = unchecked(Environment.TickCount + runCount * 7919);
+            collectibles.ResetSpawner(seed, Difficulty.powerUpRarity);
+            collectibles.AutoSpawn = !swarmRun;
+            swarm.ResetSwarm(seed);
         }
 
         private void SetState(RunState next)

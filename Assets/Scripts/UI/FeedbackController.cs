@@ -73,6 +73,8 @@ namespace EchoRun
             game.StateChanged += OnStateChanged;
             game.PowerUps.ShieldGained += OnShieldGained;
             game.PowerUps.ShieldUsed += OnShieldUsed;
+            game.Swarm.EchoSpawned += OnSwarmEchoSpawned;
+            game.Swarm.EchoActivated += OnSwarmEchoActivated;
             ambience.Initialize(game);
             Clear();
         }
@@ -86,6 +88,8 @@ namespace EchoRun
                 game.StateChanged -= OnStateChanged;
                 game.PowerUps.ShieldGained -= OnShieldGained;
                 game.PowerUps.ShieldUsed -= OnShieldUsed;
+                game.Swarm.EchoSpawned -= OnSwarmEchoSpawned;
+                game.Swarm.EchoActivated -= OnSwarmEchoActivated;
             }
         }
 
@@ -265,6 +269,28 @@ namespace EchoRun
             Popup(game.Player.Position, "SHIELD BROKE", Color.white);
             Shake(shieldShake, shieldShakeSeconds);
             Haptics.Play(HapticKind.Medium);
+        }
+
+        // Swarm: a closing ring and "+1 ECHO" at the start point as a new echo starts its warning.
+        private void OnSwarmEchoSpawned(EchoPlayback echo)
+        {
+            Vector2 start = game.EchoHistory.Count > 0 ? game.EchoHistory.PositionAt(0) : echo.Position;
+            Burst(start, game.Config.echoColor, 2.2f, 0.4f, game.Config.swarmEchoWarnSeconds);
+            Popup(start, "+1 ECHO", WithAlpha(game.Config.echoColor, 1f));
+        }
+
+        private void OnSwarmEchoActivated(EchoPlayback echo)
+        {
+            Burst(echo.Position, game.Config.echoColor, 0.3f, 1.6f, 0.5f);
+            Sparkle(echo.Position, game.Config.echoColor, 14, 1f);
+            ambience.Ripple(echo.Position, game.Config.echoColor);
+            Haptics.Play(HapticKind.Light);
+        }
+
+        private static Color WithAlpha(Color color, float alpha)
+        {
+            color.a = alpha;
+            return color;
         }
 
         /// <summary>Emits a burst of glowing particles from a point (allocation-free).</summary>

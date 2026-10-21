@@ -57,7 +57,7 @@ namespace EchoRun.EditorTools
             return font;
         }
 
-        private static UiRefs CreateUI(GameConfig config, SpriteSet sprites)
+        private static UiRefs CreateUI(GameConfig config, SpriteSet sprites, Camera cam)
         {
             UiFonts fonts = LoadFonts();
             var canvasGo = new GameObject("UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -120,6 +120,10 @@ namespace EchoRun.EditorTools
             Image meterFill = CreateBar("Meter", meter, sprites, shieldColor, 46f);
             meter.gameObject.SetActive(false);
 
+            Text echoCount = CreateText("EchoCount", bar, "ECHOES  0", fonts.Display, 30, TextAnchor.MiddleLeft, echoText);
+            Place(echoCount.rectTransform, new Vector2(0f, 0.08f), new Vector2(0.47f, 0.47f), new Vector2(34f, 0f), Vector2.zero);
+            echoCount.gameObject.SetActive(false);
+
             RectTransform active = CreateRect("ActivePowerUp", bar);
             Place(active, new Vector2(0.53f, 0.08f), new Vector2(1f, 0.47f), Vector2.zero, new Vector2(-34f, 0f));
             Text activeName = CreateText("Name", active, "", fonts.BodyBold, 26, TextAnchor.UpperRight, Color.white);
@@ -174,11 +178,26 @@ namespace EchoRun.EditorTools
             PlaceCentered(tagline.rectTransform, new Vector2(0.5f, 0.735f), new Vector2(960f, 120f));
 
             MenuDemo demo = CreateMenuDemo(menu, config, fonts, sprites);
-            PlaceCentered((RectTransform)demo.transform, new Vector2(0.5f, 0.575f), new Vector2(880f, 360f));
+            PlaceCentered((RectTransform)demo.transform, new Vector2(0.5f, 0.615f), new Vector2(880f, 300f));
 
             Text demoHint = CreateText("DemoHint", menu, "Your echo replays your exact path " + delay + " s later. Don't touch it.",
-                fonts.Body, 32, TextAnchor.MiddleCenter, Dim);
-            PlaceCentered(demoHint.rectTransform, new Vector2(0.5f, 0.457f), new Vector2(960f, 60f));
+                fonts.Body, 30, TextAnchor.MiddleCenter, Dim);
+            PlaceCentered(demoHint.rectTransform, new Vector2(0.5f, 0.522f), new Vector2(960f, 56f));
+
+            // Mode selector: CLASSIC / SWARM (GameMode order).
+            string[] modeNames = { "CLASSIC", "SWARM" };
+            var modeButtons = new Object[modeNames.Length];
+            for (int i = 0; i < modeNames.Length; i++)
+            {
+                Button b = CreateNeonButton("Mode " + modeNames[i], menu, modeNames[i], echoText, config.backgroundColor, fonts, 40, sprites, false);
+                // Fixed offsets from the centre, so the pair stays together on wide screens.
+                PlaceCentered((RectTransform)b.transform, new Vector2(0.5f, 0.458f), new Vector2(330f, 96f));
+                ((RectTransform)b.transform).anchoredPosition = new Vector2(i == 0 ? -185f : 185f, 0f);
+                modeButtons[i] = b;
+            }
+
+            RectTransform difficultyRow = CreateRect("DifficultyRow", menu);
+            Stretch(difficultyRow);
 
             DifficultySetting[] difficulties = config.difficulties != null && config.difficulties.Length > 0
                 ? config.difficulties
@@ -187,21 +206,32 @@ namespace EchoRun.EditorTools
             for (int i = 0; i < difficulties.Length; i++)
             {
                 float x = difficulties.Length == 1 ? 0.5f : (float)i / (difficulties.Length - 1);
-                Button b = CreateNeonButton("Difficulty " + difficulties[i].name, menu, difficulties[i].name, cyan,
+                Button b = CreateNeonButton("Difficulty " + difficulties[i].name, difficultyRow, difficulties[i].name, cyan,
                     config.backgroundColor, fonts, 38, sprites, false);
-                PlaceCentered((RectTransform)b.transform, new Vector2(Mathf.Lerp(0.2f, 0.8f, x), 0.383f), new Vector2(286f, 100f));
+                PlaceCentered((RectTransform)b.transform, new Vector2(0.5f, 0.385f), new Vector2(286f, 96f));
+                ((RectTransform)b.transform).anchoredPosition = new Vector2(Mathf.Lerp(-310f, 310f, x), 0f);
                 difficultyButtons[i] = b;
             }
 
             Text hint = CreateText("DifficultyHint", menu, "", fonts.Body, 34, TextAnchor.MiddleCenter, SoftWhite);
-            PlaceCentered(hint.rectTransform, new Vector2(0.5f, 0.328f), new Vector2(980f, 60f));
+            PlaceCentered(hint.rectTransform, new Vector2(0.5f, 0.33f), new Vector2(980f, 60f));
 
             Button play = CreateNeonButton("PlayButton", menu, "PLAY", cyan, config.backgroundColor, fonts, 70, sprites, true);
-            PlaceCentered((RectTransform)play.transform, new Vector2(0.5f, 0.228f), new Vector2(540f, 150f));
+            PlaceCentered((RectTransform)play.transform, new Vector2(0.5f, 0.235f), new Vector2(540f, 150f));
 
             Button howToPlay = CreateNeonButton("HowToPlayButton", menu, "HOW TO PLAY", SoftWhite, config.backgroundColor, fonts, 32,
                 sprites, false);
-            PlaceCentered((RectTransform)howToPlay.transform, new Vector2(0.5f, 0.125f), new Vector2(420f, 90f));
+            PlaceCentered((RectTransform)howToPlay.transform, new Vector2(0.5f, 0.13f), new Vector2(420f, 90f));
+
+            // Gear in the top-right corner (above the arena; the HUD bar is hidden on the menu).
+            Button gear = CreateNeonButton("SettingsButton", menu, "", SoftWhite, config.backgroundColor, fonts, 30, sprites, false);
+            gear.GetComponent<RectTransform>().anchorMin = Vector2.one;
+            gear.GetComponent<RectTransform>().anchorMax = Vector2.one;
+            gear.GetComponent<RectTransform>().pivot = Vector2.one;
+            gear.GetComponent<RectTransform>().sizeDelta = new Vector2(104f, 104f);
+            gear.GetComponent<RectTransform>().anchoredPosition = new Vector2(-34f, -34f);
+            Image gearIcon = CreateImage("Icon", gear.transform, sprites.IconGear, SoftWhite);
+            PlaceCentered(gearIcon.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(58f, 58f));
 
             // ------------------------------------------------ How to play: what everything on screen is.
             RectTransform howTo = CreatePanel("HowToPlayPanel", safeArea, 0.7f);
@@ -227,7 +257,7 @@ namespace EchoRun.EditorTools
             // ------------------------------------------------ Game over: score, best, unlocks.
             RectTransform gameOver = CreatePanel("GameOverPanel", safeArea, 0.62f);
             Color magenta = config.resonanceSparkColor;
-            CreateTitle("Title", gameOver, "RUN OVER", fonts.DisplayBlack, 116, magenta, sprites, new Vector2(0.5f, 0.75f));
+            Text gameOverTitle = CreateTitle("Title", gameOver, "RUN OVER", fonts.DisplayBlack, 116, magenta, sprites, new Vector2(0.5f, 0.75f));
 
             Text cause = CreateText("Cause", gameOver, "You touched your echo: your own path from " + delay + " s ago.", fonts.Body, 36,
                 TextAnchor.MiddleCenter, SoftWhite);
@@ -276,14 +306,47 @@ namespace EchoRun.EditorTools
             PlaceCentered(pauseHint.rectTransform, new Vector2(0.5f, 0.595f), new Vector2(960f, 120f));
 
             Button resume = CreateNeonButton("ResumeButton", pause, "RESUME", cyan, config.backgroundColor, fonts, 64, sprites, true);
-            PlaceCentered((RectTransform)resume.transform, new Vector2(0.5f, 0.47f), new Vector2(540f, 145f));
+            PlaceCentered((RectTransform)resume.transform, new Vector2(0.5f, 0.49f), new Vector2(540f, 145f));
+
+            Button pauseSettings = CreateNeonButton("SettingsButton", pause, "SETTINGS", SoftWhite, config.backgroundColor, fonts, 44, sprites, false);
+            PlaceCentered((RectTransform)pauseSettings.transform, new Vector2(0.5f, 0.39f), new Vector2(420f, 106f));
 
             Button pauseRestart = CreateNeonButton("RestartButton", pause, "RESTART", SoftWhite, config.backgroundColor, fonts, 44, sprites, false);
-            PlaceCentered((RectTransform)pauseRestart.transform, new Vector2(0.5f, 0.365f), new Vector2(420f, 110f));
+            PlaceCentered((RectTransform)pauseRestart.transform, new Vector2(0.5f, 0.315f), new Vector2(420f, 106f));
 
             Button pauseMenu = CreateNeonButton("MenuButton", pause, "MENU", SoftWhite, config.backgroundColor, fonts, 44, sprites, false);
-            PlaceCentered((RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.285f), new Vector2(420f, 110f));
+            PlaceCentered((RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.24f), new Vector2(420f, 106f));
             pause.gameObject.SetActive(false);
+
+            // ------------------------------------------------ Settings: volumes, vibration, glow.
+            RectTransform settingsPanel = CreatePanel("SettingsPanel", safeArea, 0.86f);
+            Text settingsTitle = CreateText("Title", settingsPanel, "SETTINGS", fonts.DisplayBlack, 80, TextAnchor.MiddleCenter, cyan);
+            PlaceCentered(settingsTitle.rectTransform, new Vector2(0.5f, 0.8f), new Vector2(1000f, 130f));
+            AddTextGlow(settingsTitle, cyan);
+
+            Slider sfxSlider = CreateSettingSlider(settingsPanel, 0.7f, "SOUND", "Effects volume", cyan, fonts, sprites, SettingsStore.DefaultSfxVolume);
+            Slider musicSlider = CreateSettingSlider(settingsPanel, 0.605f, "MUSIC", "Music volume", cyan, fonts, sprites, SettingsStore.DefaultMusicVolume);
+            NeonToggle vibration = CreateSettingToggle(settingsPanel, 0.51f, "VIBRATION", "Buzz on pickups, hits and power-ups", cyan, fonts, sprites);
+            NeonToggle glow = CreateSettingToggle(settingsPanel, 0.415f, "GLOW", "Neon bloom. Turn off to save battery", cyan, fonts, sprites);
+            NeonToggle joystick = CreateSettingToggle(settingsPanel, 0.32f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
+
+            Button settingsDone = CreateNeonButton("DoneButton", settingsPanel, "DONE", cyan, config.backgroundColor, fonts, 56, sprites, true);
+            PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.19f), new Vector2(460f, 130f));
+            settingsPanel.gameObject.SetActive(false);
+
+            var settings = canvasGo.AddComponent<SettingsController>();
+            SetReferences(settings,
+                ("settingsPanel", settingsPanel.gameObject),
+                ("sfxSlider", sfxSlider),
+                ("musicSlider", musicSlider),
+                ("vibrationToggle", vibration),
+                ("glowToggle", glow),
+                ("joystickToggle", joystick),
+                ("doneButton", settingsDone),
+                ("menuGearButton", gear),
+                ("pauseSettingsButton", pauseSettings),
+                ("menuPanel", menu.gameObject),
+                ("pausePanel", pause.gameObject));
 
             // 3-2-1 after Resume, over the frozen arena. Not a raycast target, so a finger can rest on the arena.
             Text resumeCount = CreateText("ResumeCountdown", safeArea, "3", fonts.DisplayBlack, 260, TextAnchor.MiddleCenter, cyan);
@@ -292,6 +355,20 @@ namespace EchoRun.EditorTools
             resumeCount.gameObject.SetActive(false);
 
             // Full-screen impact flash, on top of everything, never blocks input.
+            RectTransform joystickRoot = CreateRect("Joystick", canvasGo.transform);
+            PlaceCentered(joystickRoot, new Vector2(0.5f, 0.5f), new Vector2(200f, 200f));
+            Image stickRing = CreateImage("Ring", joystickRoot, sprites.Ring, new Color(1f, 1f, 1f, 0.35f));
+            Place(stickRing.rectTransform, Vector2.zero, Vector2.one, new Vector2(-6f, -6f), new Vector2(6f, 6f));
+            Image stickBase = CreateImage("Base", joystickRoot, sprites.Glow, new Color(1f, 1f, 1f, 0.07f));
+            Stretch(stickBase.rectTransform);
+            RectTransform stickKnob = CreateRect("Knob", joystickRoot);
+            Place(stickKnob, new Vector2(0.29f, 0.29f), new Vector2(0.71f, 0.71f), Vector2.zero, Vector2.zero);
+            Image knobGlow = CreateImage("Glow", stickKnob, sprites.Glow, WithAlpha(cyan, 0.35f));
+            Place(knobGlow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-30f, -30f), new Vector2(30f, 30f));
+            Image knobBody = CreateImage("Body", stickKnob, sprites.Orb, new Color(1f, 1f, 1f, 0.6f));
+            Stretch(knobBody.rectTransform);
+            joystickRoot.gameObject.SetActive(false);
+
             RectTransform flashRect = CreateRect("Flash", canvasGo.transform);
             Stretch(flashRect);
             var flash = flashRect.gameObject.AddComponent<Image>();
@@ -317,6 +394,13 @@ namespace EchoRun.EditorTools
                 ("restartButton", restart),
                 ("menuButton", toMenu),
                 ("unlockText", unlock),
+                ("gameOverTitle", gameOverTitle),
+                ("gameOverCause", cause),
+                ("difficultyRow", difficultyRow.gameObject),
+                ("echoCountText", echoCount),
+                ("joystickRoot", joystickRoot),
+                ("joystickKnob", stickKnob),
+                ("settings", settings),
                 ("bestText", best),
                 ("newBestBadge", newBest.gameObject),
                 ("pauseButton", pauseButton),
@@ -332,8 +416,123 @@ namespace EchoRun.EditorTools
                 ("activeName", activeName),
                 ("activeFill", activeFill));
             SetArray(controller, "difficultyButtons", difficultyButtons);
+            SetArray(controller, "modeButtons", modeButtons);
 
-            return new UiRefs { Hud = controller, PopupLayer = popupLayer, Popups = popups, OrbLabels = orbLabels, Flash = flash };
+            return new UiRefs
+            {
+                Hud = controller, Settings = settings, PopupLayer = popupLayer, Popups = popups, OrbLabels = orbLabels, Flash = flash,
+            };
+        }
+
+        /// <summary>Settings row: glass card with a heading, a hint and a neon slider (0..1).</summary>
+        private static Slider CreateSettingSlider(RectTransform parent, float y, string heading, string hint, Color accent, UiFonts fonts,
+            SpriteSet sprites, float initial)
+        {
+            RectTransform card = CreateSettingCard(parent, y, heading, hint, fonts, sprites);
+
+            RectTransform root = CreateRect(heading + "Slider", card);
+            Place(root, new Vector2(0.44f, 0.5f), new Vector2(1f, 0.5f), new Vector2(0f, -40f), new Vector2(-50f, 40f));
+            var slider = root.gameObject.AddComponent<Slider>();
+
+            Image track = CreateImage("Track", root, sprites.RoundRect, new Color(1f, 1f, 1f, 0.12f));
+            track.type = Image.Type.Sliced;
+            track.pixelsPerUnitMultiplier = 3f;
+            Place(track.rectTransform, new Vector2(0f, 0.38f), new Vector2(1f, 0.62f), Vector2.zero, Vector2.zero);
+            track.raycastTarget = true;
+
+            RectTransform fillArea = CreateRect("Fill Area", root);
+            Place(fillArea, new Vector2(0f, 0.38f), new Vector2(1f, 0.62f), Vector2.zero, Vector2.zero);
+            Image fill = CreateImage("Fill", fillArea, sprites.RoundRect, accent);
+            fill.type = Image.Type.Sliced;
+            fill.pixelsPerUnitMultiplier = 3f;
+            Stretch(fill.rectTransform);
+            Image fillGlow = CreateImage("Glow", fill.transform, sprites.RoundGlow, WithAlpha(accent, 0.45f));
+            fillGlow.type = Image.Type.Sliced;
+            fillGlow.pixelsPerUnitMultiplier = 2f;
+            Place(fillGlow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-16f, -16f), new Vector2(16f, 16f));
+
+            RectTransform handleArea = CreateRect("Handle Slide Area", root);
+            Place(handleArea, Vector2.zero, Vector2.one, new Vector2(20f, 0f), new Vector2(-20f, 0f));
+            RectTransform handle = CreateRect("Handle", handleArea);
+            handle.sizeDelta = new Vector2(52f, 0f);
+            Image handleGlow = CreateImage("Glow", handle, sprites.Glow, WithAlpha(accent, 0.55f));
+            PlaceCentered(handleGlow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(120f, 120f));
+            Image knob = CreateImage("Knob", handle, sprites.Orb, Color.white);
+            PlaceCentered(knob.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(46f, 46f));
+            knob.raycastTarget = true;
+
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle;
+            slider.targetGraphic = knob;
+            slider.transition = Selectable.Transition.None;
+            var navigation = slider.navigation;
+            navigation.mode = Navigation.Mode.None;
+            slider.navigation = navigation;
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.value = initial;
+            return slider;
+        }
+
+        /// <summary>Settings row: glass card with a heading, a hint and a neon on/off switch.</summary>
+        private static NeonToggle CreateSettingToggle(RectTransform parent, float y, string heading, string hint, Color accent, UiFonts fonts,
+            SpriteSet sprites)
+        {
+            RectTransform card = CreateSettingCard(parent, y, heading, hint, fonts, sprites);
+
+            Image track = CreateImage(heading + "Toggle", card, sprites.RoundRect, WithAlpha(accent, 0.9f));
+            track.type = Image.Type.Sliced;
+            track.raycastTarget = true;
+            track.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+            track.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            track.rectTransform.pivot = new Vector2(1f, 0.5f);
+            track.rectTransform.sizeDelta = new Vector2(150f, 70f);
+            track.rectTransform.anchoredPosition = new Vector2(-50f, 0f);
+            var button = track.gameObject.AddComponent<Button>();
+            button.targetGraphic = track;
+            button.transition = Selectable.Transition.None;
+            var navigation = button.navigation;
+            navigation.mode = Navigation.Mode.None;
+            button.navigation = navigation;
+
+            Image outline = CreateImage("Outline", track.transform, sprites.RoundLine, accent);
+            outline.type = Image.Type.Sliced;
+            Stretch(outline.rectTransform);
+
+            RectTransform knob = CreateRect("Knob", track.transform);
+            PlaceCentered(knob, new Vector2(0.5f, 0.5f), new Vector2(56f, 56f));
+            Image knobGlow = CreateImage("Glow", knob, sprites.Glow, WithAlpha(Color.white, 0.4f));
+            PlaceCentered(knobGlow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(110f, 110f));
+            Image knobBody = CreateImage("Body", knob, sprites.Orb, Color.white);
+            PlaceCentered(knobBody.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(52f, 52f));
+
+            Text state = CreateText("State", card, "ON", fonts.Display, 30, TextAnchor.MiddleRight, accent);
+            state.rectTransform.anchorMin = new Vector2(1f, 0.5f);
+            state.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            state.rectTransform.pivot = new Vector2(1f, 0.5f);
+            state.rectTransform.sizeDelta = new Vector2(120f, 60f);
+            state.rectTransform.anchoredPosition = new Vector2(-220f, 0f);
+
+            var toggle = track.gameObject.AddComponent<NeonToggle>();
+            var serialized = new SerializedObject(toggle);
+            serialized.FindProperty("track").objectReferenceValue = track;
+            serialized.FindProperty("knob").objectReferenceValue = knob;
+            serialized.FindProperty("stateLabel").objectReferenceValue = state;
+            serialized.FindProperty("accent").colorValue = accent;
+            serialized.FindProperty("knobTravel").floatValue = 40f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return toggle;
+        }
+
+        private static RectTransform CreateSettingCard(RectTransform parent, float y, string heading, string hint, UiFonts fonts, SpriteSet sprites)
+        {
+            RectTransform card = CreateGlass("Card " + heading, parent, sprites);
+            PlaceCentered(card, new Vector2(0.5f, y), new Vector2(960f, 170f));
+            Text title = CreateText("Heading", card, heading, fonts.Display, 38, TextAnchor.LowerLeft, Color.white);
+            Place(title.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.6f, 0.9f), new Vector2(44f, 0f), Vector2.zero);
+            Text text = CreateText("Hint", card, hint, fonts.Body, 26, TextAnchor.UpperLeft, Dim);
+            Place(text.rectTransform, new Vector2(0f, 0.12f), new Vector2(0.62f, 0.48f), new Vector2(44f, 0f), Vector2.zero);
+            return card;
         }
 
         // ---------------------------------------------------------------- UI building blocks
@@ -351,7 +550,7 @@ namespace EchoRun.EditorTools
         }
 
         /// <summary>A large glowing title: soft glow sprite behind glowing text.</summary>
-        private static void CreateTitle(string name, RectTransform parent, string content, Font font, int size, Color color,
+        private static Text CreateTitle(string name, RectTransform parent, string content, Font font, int size, Color color,
             SpriteSet sprites, Vector2 anchor)
         {
             Image glow = CreateImage(name + "Glow", parent, sprites.Glow, WithAlpha(color, 0.16f));
@@ -359,6 +558,7 @@ namespace EchoRun.EditorTools
             Text title = CreateText(name, parent, content, font, size, TextAnchor.MiddleCenter, color);
             PlaceCentered(title.rectTransform, anchor, new Vector2(1060f, size * 1.5f));
             AddTextGlow(title, color);
+            return title;
         }
 
         /// <summary>

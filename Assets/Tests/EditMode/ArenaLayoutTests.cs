@@ -63,6 +63,25 @@ namespace EchoRun.Tests
             Assert.LessOrEqual(topFraction, (h - notch) / h - Top + 1e-4f);
         }
 
+        [TestCase(1920f, 1080f)]
+        [TestCase(2400f, 1080f)]
+        [TestCase(3200f, 1440f)]
+        public void LandscapeArenaKeepsHeightAndFitsTheScreen(float w, float h)
+        {
+            ArenaLayout layout = ArenaLayout.Compute(w, h, new Rect(0f, 0f, w, h), Width, MinRatio, MaxRatio, Top, Bottom, Side, true);
+            Assert.AreEqual(Width, layout.ArenaSize.y, 1e-4f, "short side is the height");
+            Assert.Greater(layout.ArenaSize.x, layout.ArenaSize.y, "wider than tall");
+            Assert.LessOrEqual(layout.ArenaSize.x, Width * MaxRatio + 1e-4f);
+
+            float viewHeight = layout.OrthographicSize * 2f;
+            float viewWidth = viewHeight * w / h;
+            Rect b = layout.Bounds;
+            Assert.GreaterOrEqual((b.xMin - layout.CameraPosition.x) / viewWidth + 0.5f, Side - 1e-4f);
+            Assert.LessOrEqual((b.xMax - layout.CameraPosition.x) / viewWidth + 0.5f, 1f - Side + 1e-4f);
+            Assert.LessOrEqual((b.yMax - layout.CameraPosition.y) / viewHeight + 0.5f, 1f - Top + 1e-4f);
+            Assert.AreEqual(0f, b.center.x, 1e-5f);
+        }
+
         [Test]
         public void BoundsAreCentredOnOrigin()
         {

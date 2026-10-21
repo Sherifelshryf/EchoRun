@@ -16,8 +16,8 @@ namespace EchoRun
     /// </summary>
     public static class Haptics
     {
-        /// <summary>Master switch (a settings toggle comes with the Phase 5 settings panel).</summary>
-        public static bool Enabled { get; set; } = true;
+        /// <summary>Follows the Vibration setting.</summary>
+        public static bool Enabled => SettingsStore.Vibration;
 
         // Light pulses closer together than this are dropped, so a burst of pickups doesn't buzz continuously.
         private const float MinLightInterval = 0.06f;

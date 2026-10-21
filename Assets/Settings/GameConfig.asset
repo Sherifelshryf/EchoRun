@@ -22,6 +22,15 @@ MonoBehaviour:
   playerRadius: 0.275
   playerMaxSpeed: 40
   playerFollowSharpness: 0
+  joystickSpeed: 6.5
+  joystickRadius: 0.14
+  joystickDeadZone: 0.12
+  swarmEchoWarnSeconds: 1.5
+  swarmMaxEchoes: 30
+  swarmOrbScore: 1
+  swarmOrbMinDistanceFromPlayer: 3
+  swarmOrbMinDistanceFromEchoes: 1.6
+  swarmHistorySeconds: 600
   echoDelay: 5
   echoSampleInterval: 0.01
   echoHistoryBufferSeconds: 1

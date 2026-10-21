@@ -14,16 +14,18 @@ namespace EchoRun
 
         public Rect Bounds => new Rect(-ArenaSize * 0.5f, ArenaSize);
 
-        public static ArenaLayout Compute(float screenWidth, float screenHeight, Rect safeArea, GameConfig config)
+        public static ArenaLayout Compute(float screenWidth, float screenHeight, Rect safeArea, GameConfig config, bool landscape = false)
         {
             return Compute(screenWidth, screenHeight, safeArea, config.arenaWidth,
                 config.minHeightRatio, config.maxHeightRatio,
-                config.topReservedFraction, config.bottomReservedFraction, config.sideMarginFraction);
+                config.topReservedFraction, config.bottomReservedFraction, config.sideMarginFraction, landscape);
         }
 
+        /// <param name="arenaWidth">The arena's short side: its width in portrait, its height when <paramref name="landscape"/>.</param>
+        /// <param name="landscape">Swarm: the arena lies on its side (fixed height, width adapts to the screen).</param>
         public static ArenaLayout Compute(float screenWidth, float screenHeight, Rect safeArea,
             float arenaWidth, float minHeightRatio, float maxHeightRatio,
-            float topReservedFraction, float bottomReservedFraction, float sideMarginFraction)
+            float topReservedFraction, float bottomReservedFraction, float sideMarginFraction, bool landscape = false)
         {
             screenWidth = Mathf.Max(1f, screenWidth);
             screenHeight = Mathf.Max(1f, screenHeight);
@@ -45,9 +47,18 @@ namespace EchoRun
             float usableWidthPx = (right - left) * screenWidth;
             float usableHeightPx = (top - bottom) * screenHeight;
 
-            float width = Mathf.Max(0.01f, arenaWidth);
-            float height = Mathf.Clamp(width * usableHeightPx / usableWidthPx,
-                width * minHeightRatio, width * maxHeightRatio);
+            float width;
+            float height;
+            if (landscape)
+            {
+                height = Mathf.Max(0.01f, arenaWidth);
+                width = Mathf.Clamp(height * usableWidthPx / usableHeightPx, height * minHeightRatio, height * maxHeightRatio);
+            }
+            else
+            {
+                width = Mathf.Max(0.01f, arenaWidth);
+                height = Mathf.Clamp(width * usableHeightPx / usableWidthPx, width * minHeightRatio, width * maxHeightRatio);
+            }
 
             // World units per pixel so the whole arena fits inside the usable region.
             float unitsPerPixel = Mathf.Max(width / usableWidthPx, height / usableHeightPx);

@@ -65,6 +65,88 @@
 - **Ads:** decide in Phase 7.
 - **Unlocking:** introduced gradually, one per finished run.
 
+## Swarm mode and joystick: decisions (2026-10-21)
+Request: "add a gamemode, this, using a joystick to move", with a 20 s landscape screen recording of a reference game.
+- **Reading of the video, frame by frame:**
+  - A floating joystick appears where the thumb lands.
+  - Collecting a yellow orb scores 1.
+  - About 1.5–2 s later a red echo bursts in at the run's **start point** and replays the whole run from the beginning, so every echo is "you, delayed by the moment it appeared". Echoes accumulate.
+  - Touching one shows CAUGHT, and a tap restarts.
+- **Answers:**
+  - Rules: echo swarm, without Classic's power-ups or sparks.
+  - Joystick: floating.
+  - Orientation: **landscape** for the whole Swarm run, including pause and game over. The menu stays portrait.
+  - Joystick: also offered for Classic as a setting.
+  - Echo motion: "like the video exactly".
+  - Mode select: CLASSIC / SWARM buttons above PLAY, with a separate best score per mode.
+  - Echo colour: violet, like Classic.
+
+## Swarm on device: feedback 1 (2026-10-21)
+- **"It's not landscape":** the screen recording showed the landscape arena squeezed into a portrait screen. Auto-rotation restricted to landscape waits for the phone to be turned and doesn't happen with rotation lock on. `SetLandscape` now forces `ScreenOrientation.LandscapeLeft`, and `Portrait` for the menu.
+- **Auto-pause:** the run began with a resume countdown, which suggests the rotation briefly took focus. Focus and pause events are ignored for 1.5 s after an orientation change.
+- **"The joystick moves the player too fast":** `joystickSpeed` lowered from 9 to 6.5 u/s (also in `GameConfig.asset`).
+- Unity batch mode: Swarm, pause and movement tests 14/14. **The rotation fix has not been checked on a device yet.**
+- **Feedback 2, "the joystick is too small so it easily moves from its place":** `joystickRadius` raised from 0.09 to 0.14 of the screen's short side (also in the asset). The base now only slides once the thumb is more than `joystickFollowSlack` (1.6) radii away; anywhere past the rim counts as full tilt. The joystick test checks both. Swarm and capture tests pass 6/6.
+
+## Swarm mode and joystick: completed work
+- **`GameMode` and `GameManager`:**
+  - `GameMode` (Classic, Swarm), remembered in `ProgressStore.SelectedMode`. `GameManager.SetGameMode`, `ModeChanged`, `BestFor(mode)`.
+  - Swarm runs use `TickSwarm`, in the frame order player → clock → record → swarm echoes → collision with any echo → orb.
+  - The Classic echo, route and power-ups are off in Swarm. Swarm doesn't unlock power-ups.
+  - Echo history now covers `swarmHistorySeconds` (600 s, about 60k samples) so Swarm echoes can replay from the start.
+- **`SwarmMode`:**
+  - A fixed pool of 30 `SwarmEcho` instances: the Classic echo look plus a fading trail.
+  - Each orb collected gives an echo with `EchoPlayback.SetDelay(pickupTime + 1.5, 1.5)`. It warns at the start point for 1.5 s, harmless, then replays the run from t = 0.
+  - Collision is swept against every active echo.
+  - One orb is always on the field: it respawns at once, at least 3 units from the player and 1.6 from every echo, falling back to the best spot if the arena is crowded.
+- **Landscape:**
+  - `ArenaLayout.Compute(..., landscape)`: the height is fixed at 8 and the width adapts (1.2–2.2×).
+  - `Arena.Landscape` re-lays the arena out at once.
+  - On phones `GameManager.SetLandscape` forces landscape for a Swarm run and portrait for the menu.
+  - The player starts in the centre, so the start point survives the rotation.
+- **Joystick (`PlayerController`):**
+  - The stick centre is where the press began. Speed is `joystickSpeed` (6.5 u/s, lowered from 9 after the device test) × tilt beyond a 12% dead zone. Full tilt is 9% of the screen's short side, and sliding past the rim drags the stick along.
+  - The HUD draws the ring and knob (`UI/Joystick`).
+  - Classic uses it when the new **JOYSTICK** setting is on, which applies at once even when changed from the pause menu.
+- **UI:**
+  - CLASSIC / SWARM mode buttons. The difficulty row is hidden for Swarm, and the hint describes the mode.
+  - "ECHOES n" in the HUD bar.
+  - Game over shows "CAUGHT" with "One of your n echoes caught you."
+  - A JOYSTICK row in Settings.
+- **Cues:** a soft tick and "+1 ECHO" with a closing ring at the start point when an echo starts warning; a lighter whoosh, sparkles and a ripple when it appears. Classic's countdown, banner and echo label are gated to Classic.
+- **Tests:** `ProgressGuard` starts every test session in Classic with finger steering, and Swarm tests reset the mode afterwards.
+
+## Audio and settings: interview decisions (2026-10-21)
+Request: do the audio and settings work first, then the tutorial and tuning later. Answers:
+- **Sound style:** neon synth. Clean electronic blips, soft zaps and shimmering chimes.
+- **Music:** adaptive synthwave. It starts calm and adds layers the longer you survive.
+- **Source:** generated in code (original, no licences, nothing downloaded).
+- **Settings:** Sound and Music volume sliders, a Vibration toggle and a Glow toggle. Reset progress was not chosen. They're reachable from a gear on the main menu and a SETTINGS button in the pause menu.
+- **Echo audio:**
+  - Arrival cues: 3-2-1 ticks, then a deep whoosh.
+  - "The echo sounds like you": the pickup chime, delayed, lower and ghostly.
+  - Each power-up has its own voice.
+  - The tension hum was not chosen.
+
+## Audio and settings: completed work
+- **Generator:** `Tools/generate_audio.py` (numpy/scipy, deterministic) writes 18 effects to `Assets/Audio/Sfx` and 4 music stems (Pad, Bass, Drums, Arp; 100 BPM, A minor, 8 bars, seamless 19.2 s loops) to `Assets/Audio/Music`. The builder sets the import options: effects are Vorbis and decompressed on load; music is Vorbis and compressed in memory; both are mono.
+- **`AudioManager`** (ticked by `GameManager` after feedback):
+  - A 10-voice pool for effects.
+  - Cell pickups rise a semitone per pickup within 1.6 s.
+  - Echo arrival: rising 3-2-1 ticks, then a whoosh.
+  - The echo's pickups play `EchoCollect`.
+  - Power-up voices (Freeze, Ghost, Magnet, x2, Ally, Slow Time), shield gain and break, and an orb-spawn ping.
+  - Death, then NEW BEST and Unlock stings timed to the game-over panel.
+  - Resume countdown ticks and a "go" tone; a tap on every neon button (`NeonButtonFx.Pressed`).
+  - Music stems are scheduled together and mixed by state:
+    - Menu: pad plus soft arp.
+    - Run: pad plus bass, with drums from ~5–16 s and arp from ~27–40 s.
+    - Game over: pad only.
+  - Pausing muffles the music with a 650 Hz low-pass. Slow motion (death, Slow Time) bends the music pitch down like a tape.
+- **`SettingsStore`** (PlayerPrefs, cached): SfxVolume 0.8, MusicVolume 0.6, Vibration on, Glow on. `Haptics.Enabled` follows Vibration.
+- **`SettingsController`** and the SettingsPanel: neon sliders and `NeonToggle` switches. The panel opens over the menu or pause panel and restores it on DONE, and any run-state change closes it. Glow switches the camera's post-processing.
+- The runtime and PlayMode test assemblies now reference the URP Core and Universal runtimes, for the camera data.
+
 ## Visual and interface pass: interview decisions (2026-10-21)
 Request: "now make the graphics and interface better, interview me". Answers:
 - **Style:** polished neon. Keep the dark neon identity, with real glow, light, particles and depth.

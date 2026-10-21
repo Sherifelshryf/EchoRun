@@ -58,7 +58,10 @@ namespace EchoRun
             float targetIntensity = game.IsRunActive || game.State == RunState.GameOver
                 ? Mathf.Clamp01(game.ElapsedTime / rampSeconds)
                 : 0.12f;
-            float targetDanger = game.State == RunState.Playing && echo.IsDangerous && !game.PowerUps.IsActive(PowerUpType.GhostEcho) ? 1f : 0f;
+            // Swarm echoes are almost always active, so its tint is softer to keep the arena readable.
+            bool swarm = game.Mode == GameMode.Swarm;
+            bool dangerous = swarm ? game.Swarm.ActiveCount > 0 : echo.IsDangerous && !game.PowerUps.IsActive(PowerUpType.GhostEcho);
+            float targetDanger = game.State == RunState.Playing && dangerous ? (swarm ? 0.45f : 1f) : 0f;
             intensity = Mathf.MoveTowards(intensity, targetIntensity, unscaledDeltaTime * 0.5f);
             danger = Mathf.MoveTowards(danger, targetDanger, unscaledDeltaTime * 1.5f);
             clock += scaledDeltaTime * (0.35f + 1.3f * intensity);

@@ -30,6 +30,9 @@ namespace EchoRun
 
         public bool Selected => selected;
 
+        /// <summary>Raised when any neon button is pressed (AudioManager plays the tap sound).</summary>
+        public static event System.Action Pressed;
+
         public void SetSelected(bool value)
         {
             selected = value;
@@ -48,6 +51,7 @@ namespace EchoRun
         public void OnPointerDown(PointerEventData eventData)
         {
             pressed = true;
+            Pressed?.Invoke();
         }
 
         public void OnPointerUp(PointerEventData eventData)

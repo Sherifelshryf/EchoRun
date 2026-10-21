@@ -35,6 +35,9 @@ namespace EchoRun
         private float rarity = 1f;
 
         public IReadOnlyList<Collectible> EnergyCells => cells;
+
+        /// <summary>When off (Swarm), nothing spawns by itself; pickups are still collected and animated.</summary>
+        public bool AutoSpawn { get; set; } = true;
         public IReadOnlyList<Collectible> ResonanceSparks => sparks;
         public IReadOnlyList<Collectible> PowerUpOrbs => orbs;
 
@@ -117,6 +120,12 @@ namespace EchoRun
             CollectCells(playerFrom, playerTo, echoActive && powerUps.IsActive(PowerUpType.EchoAlly), echoFrom, echoTo);
             CollectSparks(runTime, echoActive, echoFrom, echoTo);
             CollectOrbs(runTime, playerFrom, playerTo);
+
+            if (!AutoSpawn)
+            {
+                Animate(cells, runTime);
+                return;
+            }
 
             if (runTime >= nextCellTime && TrySpawnEnergyCell(runTime))
             {

@@ -1,0 +1,174 @@
+using System;
+using UnityEngine;
+
+namespace EchoRun
+{
+    /// <summary>
+    /// Swarm mode rules. One energy orb is on the field at a time. Every orb collected adds an echo: after a short
+    /// warning at the run's start point it appears there and replays your whole run from the beginning, as late
+    /// as the moment it appeared. Echoes pile up; touching any active one ends the run.
+    /// Ticked by GameManager in the gameplay frame order; echoes come from a fixed pool built by the scene builder.
+    /// </summary>
+    public class SwarmMode : MonoBehaviour
+    {
+        [Tooltip("Pre-built echoes (each with a trail); the pool size caps how many can exist.")]
+        [SerializeField] private EchoPlayback[] echoes;
+
+        private GameConfig config;
+        private Arena arena;
+        private CollectibleSpawner collectibles;
+        private PlayerController player;
+        private EchoPlayback[] pool;
+        private Vector2[] previous;
+        private bool[] wasActive;
+        private int count;
+        private System.Random rng = new System.Random(1);
+
+        /// <summary>A new echo started its warning at the start point.</summary>
+        public event Action<EchoPlayback> EchoSpawned;
+
+        /// <summary>An echo appeared and is now dangerous.</summary>
+        public event Action<EchoPlayback> EchoActivated;
+
+        /// <summary>Echoes added this run (warning or active).</summary>
+        public int Count => count;
+
+        public int ActiveCount { get; private set; }
+
+        public EchoPlayback EchoAt(int index) => pool[index];
+
+        public void Initialize(GameConfig gameConfig, Arena gameArena, EchoRecorder history, CollectibleSpawner spawner,
+            PlayerController playerController)
+        {
+            config = gameConfig;
+            arena = gameArena;
+            collectibles = spawner;
+            player = playerController;
+            int size = Mathf.Min(echoes.Length, config.swarmMaxEchoes);
+            pool = new EchoPlayback[size];
+            previous = new Vector2[size];
+            wasActive = new bool[size];
+            for (int i = 0; i < size; i++)
+            {
+                pool[i] = echoes[i];
+                pool[i].Initialize(config, history);
+            }
+
+            ResetSwarm(1);
+        }
+
+        public void ResetSwarm(int seed)
+        {
+            rng = new System.Random(seed);
+            for (int i = 0; i < pool.Length; i++)
+            {
+                pool[i].ResetEcho();
+                wasActive[i] = false;
+            }
+
+            count = 0;
+            ActiveCount = 0;
+        }
+
+        /// <summary>Call when the player collects the orb: queue the next echo and place a new orb.</summary>
+        public void OnOrbCollected(float runTime)
+        {
+            if (count < pool.Length)
+            {
+                EchoPlayback echo = pool[count++];
+                echo.SetDelay(runTime + config.swarmEchoWarnSeconds, config.swarmEchoWarnSeconds, runTime);
+                EchoSpawned?.Invoke(echo);
+            }
+        }
+
+        /// <summary>Advances every echo and keeps one orb on the field.</summary>
+        public void Tick(float runTime, float deltaTime)
+        {
+            ActiveCount = 0;
+            for (int i = 0; i < count; i++)
+            {
+                EchoPlayback echo = pool[i];
+                previous[i] = echo.Position;
+                echo.Tick(runTime, deltaTime, false);
+                bool active = echo.IsDangerous;
+                if (active)
+                {
+                    ActiveCount++;
+                    if (!wasActive[i])
+                    {
+                        // Just appeared: no meaningful previous position to sweep from.
+                        previous[i] = echo.Position;
+                        EchoActivated?.Invoke(echo);
+                    }
+                }
+
+                wasActive[i] = active;
+            }
+        }
+
+        /// <summary>Places the orb if none is on the field (after Tick, so echo positions are current).</summary>
+        public void EnsureOrb(float runTime)
+        {
+            for (int i = 0; i < collectibles.EnergyCells.Count; i++)
+            {
+                if (collectibles.EnergyCells[i].IsActive)
+                {
+                    return;
+                }
+            }
+
+            collectibles.SpawnAt(CollectibleType.EnergyCell, FindOrbSpot(), runTime);
+        }
+
+        /// <summary>True if the player's movement this frame touched any active echo (swept, so nothing tunnels).</summary>
+        public bool HitsPlayer(Vector2 playerFrom, Vector2 playerTo, float hitDistance)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (pool[i].IsDangerous && CollisionMath.MovingWithin(playerFrom, playerTo, previous[i], pool[i].Position, hitDistance))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // A random spot clear of the walls, far enough from the player and every echo (including ones still warning).
+        private Vector2 FindOrbSpot()
+        {
+            Rect b = arena.Bounds;
+            float inset = collectibles.RadiusOf(CollectibleType.EnergyCell) + config.pickupWallMargin;
+            Vector2 best = b.center;
+            float bestScore = float.MinValue;
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                var spot = new Vector2(
+                    Mathf.Lerp(b.xMin + inset, b.xMax - inset, (float)rng.NextDouble()),
+                    Mathf.Lerp(b.yMin + inset, b.yMax - inset, (float)rng.NextDouble()));
+                float fromPlayer = (spot - player.Position).magnitude;
+                float fromEchoes = float.MaxValue;
+                for (int i = 0; i < count; i++)
+                {
+                    fromEchoes = Mathf.Min(fromEchoes, (spot - pool[i].Position).magnitude);
+                }
+
+                if (fromPlayer >= config.swarmOrbMinDistanceFromPlayer && fromEchoes >= config.swarmOrbMinDistanceFromEchoes)
+                {
+                    return spot;
+                }
+
+                // Remember the least-bad spot in case the arena is crowded.
+                float score = Mathf.Min(fromPlayer / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromPlayer),
+                    fromEchoes / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromEchoes));
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = spot;
+                }
+            }
+
+            return best;
+        }
+    }
+}

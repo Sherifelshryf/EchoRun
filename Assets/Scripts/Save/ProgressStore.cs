@@ -10,6 +10,8 @@ namespace EchoRun
         private const string UnlockedPowerUpsKey = "echorun.powerups.unlocked";
         private const string RunsCompletedKey = "echorun.runs.completed";
         private const string BestScoreKeyPrefix = "echorun.best.";
+        private const string SwarmBestKey = "echorun.best.swarm";
+        private const string ModeKey = "echorun.mode";
         private const int MaxDifficulties = 8;
 
         public static int UnlockedPowerUps
@@ -35,6 +37,19 @@ namespace EchoRun
             PlayerPrefs.SetInt(BestScoreKeyPrefix + difficulty, Mathf.Max(0, score));
         }
 
+        public static int SwarmBestScore
+        {
+            get => PlayerPrefs.GetInt(SwarmBestKey, 0);
+            set => PlayerPrefs.SetInt(SwarmBestKey, Mathf.Max(0, value));
+        }
+
+        /// <summary>Last selected game mode (GameMode as int).</summary>
+        public static int SelectedMode
+        {
+            get => PlayerPrefs.GetInt(ModeKey, 0);
+            set => PlayerPrefs.SetInt(ModeKey, value);
+        }
+
         public static void Save()
         {
             PlayerPrefs.Save();
@@ -44,6 +59,8 @@ namespace EchoRun
         {
             PlayerPrefs.DeleteKey(UnlockedPowerUpsKey);
             PlayerPrefs.DeleteKey(RunsCompletedKey);
+            PlayerPrefs.DeleteKey(SwarmBestKey);
+            PlayerPrefs.DeleteKey(ModeKey);
             for (int i = 0; i < MaxDifficulties; i++)
             {
                 PlayerPrefs.DeleteKey(BestScoreKeyPrefix + i);

@@ -1,0 +1,239 @@
+using System;
+using System.Collections;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Object = UnityEngine.Object;
+
+namespace EchoRun.Tests
+{
+    /// <summary>Swarm mode (every orb adds an echo replaying the run from its start), the floating joystick and the mode selector.</summary>
+    public class SwarmModeTests : GameInputTestFixture
+    {
+        private GameManager game;
+        private Camera cam;
+        private Mouse mouse;
+
+        private IEnumerator LoadGame()
+        {
+            mouse = InputSystem.AddDevice<Mouse>();
+            yield return SceneManager.LoadSceneAsync("Game", LoadSceneMode.Single);
+            yield return null;
+            game = Object.FindAnyObjectByType<GameManager>();
+            cam = Camera.main;
+            Assert.IsTrue(game != null && game.enabled);
+        }
+
+        // Mode and steering are saved preferences; later tests expect Classic with finger-follow.
+        public override void TearDown()
+        {
+            ProgressStore.SelectedMode = (int)GameMode.Classic;
+            SettingsStore.Joystick = false;
+            base.TearDown();
+        }
+
+        private static IEnumerator WaitUntilOrFail(Func<bool> condition, float timeoutSeconds, string what)
+        {
+            float start = Time.realtimeSinceStartup;
+            while (!condition())
+            {
+                Assert.Less(Time.realtimeSinceStartup - start, timeoutSeconds, "timed out waiting for " + what);
+                yield return null;
+            }
+        }
+
+        // GameObject.Find with a hierarchy path also returns inactive objects, so check visibility explicitly.
+        private static bool IsShown(string path)
+        {
+            GameObject go = GameObject.Find(path);
+            return go != null && go.activeInHierarchy;
+        }
+
+        private Vector2 ScreenPointFor(Vector2 world)
+        {
+            return cam.WorldToScreenPoint(new Vector3(world.x, world.y, 0f));
+        }
+
+        private Collectible ActiveOrb()
+        {
+            foreach (Collectible cell in game.Collectibles.EnergyCells)
+            {
+                if (cell.IsActive)
+                {
+                    return cell;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Moves the orb onto the player, so the next frame collects it.</summary>
+        private void CollectOrbNow()
+        {
+            Collectible orb = ActiveOrb();
+            Assert.IsNotNull(orb, "an orb should be on the field");
+            orb.Despawn();
+            game.Collectibles.SpawnAt(CollectibleType.EnergyCell, game.Player.Position, game.ElapsedTime);
+        }
+
+        [UnityTest]
+        public IEnumerator JoystickSteersByTiltAndShowsTheStick()
+        {
+            yield return LoadGame();
+            game.PowerUpsEnabled = false;
+            SettingsStore.Joystick = true;
+            game.StartRun();
+            Assert.IsTrue(game.Player.UseJoystick, "the Joystick setting applies to Classic");
+            Vector2 start = game.Player.Position;
+
+            Vector2 thumb = ScreenPointFor(new Vector2(0f, game.Arena.Bounds.center.y));
+            Move(mouse.position, thumb);
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "the press to steer");
+            // The HUD may update before the player within a frame, so the stick can appear one frame later.
+            yield return WaitUntilOrFail(() => IsShown("UI/Joystick"), 0.5f, "the stick to appear where the thumb went down");
+
+            // A tiny tilt inside the dead zone doesn't move the orb.
+            float radius = game.Player.JoystickRadiusPixels;
+            Move(mouse.position, thumb + new Vector2(radius * 0.05f, 0f));
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(start.x, game.Player.Position.x, 1e-3f, "dead zone");
+
+            // Full tilt to the right: moves right at about joystickSpeed, not up or down.
+            Move(mouse.position, thumb + new Vector2(radius * 1.5f, 0f));
+            yield return WaitUntilOrFail(() => game.Player.Position.x > start.x + 0.05f, 1f, "the orb to move");
+            float x0 = game.Player.Position.x;
+            float t0 = game.ElapsedTime;
+            yield return new WaitForSeconds(0.25f);
+            float speed = (game.Player.Position.x - x0) / (game.ElapsedTime - t0);
+            Assert.AreEqual(game.Config.joystickSpeed, speed, game.Config.joystickSpeed * 0.15f, "full-tilt speed");
+            Assert.AreEqual(start.y, game.Player.Position.y, 1e-3f);
+            Assert.AreEqual(1f, game.Player.JoystickTilt.magnitude, 1e-3f, "past the rim is full tilt");
+            Assert.AreEqual(thumb.x, game.Player.JoystickOrigin.x, 0.5f, "a thumb just past the rim doesn't drag the base");
+
+            // Only a thumb far past the rim drags the base along.
+            Move(mouse.position, thumb + new Vector2(radius * 3f, 0f));
+            yield return WaitUntilOrFail(() => game.Player.JoystickOrigin.x > thumb.x + radius, 1f, "the base to follow");
+            Assert.AreEqual(radius * game.Config.joystickFollowSlack, thumb.x + radius * 3f - game.Player.JoystickOrigin.x, 1f);
+
+            Release(mouse.leftButton);
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release");
+            Vector2 stopped = game.Player.Position;
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(stopped, game.Player.Position, "stops when released");
+            yield return WaitUntilOrFail(() => !IsShown("UI/Joystick"), 0.5f, "the stick to hide when released");
+        }
+
+        [UnityTest]
+        public IEnumerator EachOrbAddsAnEchoThatReplaysTheRunFromItsStart()
+        {
+            yield return LoadGame();
+            game.SetGameMode(GameMode.Swarm);
+            game.EchoCollisionEnabled = false; // the replaying echo will reach where the player stopped
+            game.StartRun();
+            yield return null;
+
+            Assert.IsTrue(game.Arena.Landscape, "Swarm lays the arena on its side");
+            Assert.Greater(game.Arena.Bounds.width, game.Arena.Bounds.height);
+            Assert.IsTrue(game.Player.UseJoystick, "Swarm always uses the joystick");
+            Assert.AreEqual(EchoPhase.Hidden, game.Echo.Phase, "no Classic echo in Swarm");
+            Assert.IsNotNull(ActiveOrb(), "one orb on the field from the start");
+            Vector2 startPoint = game.Player.Position;
+            Assert.AreEqual(Vector2.zero, startPoint, "starts in the centre");
+
+            // Walk away from the start, then pick up an orb.
+            Vector2 thumb = ScreenPointFor(Vector2.zero);
+            Move(mouse.position, thumb);
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "steering");
+            Move(mouse.position, thumb + new Vector2(game.Player.JoystickRadiusPixels, game.Player.JoystickRadiusPixels * 0.4f));
+            yield return new WaitForSeconds(0.6f);
+            Release(mouse.leftButton);
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release");
+            Assert.Greater(game.Player.Position.magnitude, 2f, "moved away from the start");
+
+            float pickupTime = game.ElapsedTime;
+            CollectOrbNow();
+            yield return WaitUntilOrFail(() => game.Score == 1, 1f, "the orb to be collected");
+            Assert.AreEqual(1, game.Swarm.Count);
+            EchoPlayback echo = game.Swarm.EchoAt(0);
+            Assert.AreEqual(pickupTime + game.Config.swarmEchoWarnSeconds, echo.Delay, 0.1f, "appears after the warning");
+            yield return null;
+            Assert.AreEqual(EchoPhase.Incoming, echo.Phase, "warning first (harmless)");
+            Assert.AreEqual(startPoint.x, echo.Position.x, 1e-3f, "warning shows at the start point");
+            Assert.AreEqual(startPoint.y, echo.Position.y, 1e-3f);
+
+            Collectible next = ActiveOrb();
+            Assert.IsNotNull(next, "a new orb appears at once");
+            Assert.GreaterOrEqual((next.Position - game.Player.Position).magnitude, game.Config.swarmOrbMinDistanceFromPlayer - 1e-3f);
+
+            // Once active it replays the run from its start, exactly `Delay` behind.
+            yield return WaitUntilOrFail(() => echo.Phase == EchoPhase.Active, 3f, "the echo to appear");
+            yield return new WaitForSeconds(0.6f);
+            Assert.IsTrue(game.EchoHistory.TrySample(game.ElapsedTime - echo.Delay, out Vector2 expected));
+            Assert.AreEqual(expected.x, echo.Position.x, 0.02f);
+            Assert.AreEqual(expected.y, echo.Position.y, 0.02f);
+            Assert.Greater((echo.Position - startPoint).magnitude, 0.1f, "it is following the path out of the start");
+            Assert.AreEqual(1, game.Swarm.ActiveCount);
+            Assert.AreEqual(RunState.Playing, game.State);
+
+            // A second orb adds a second, later echo.
+            CollectOrbNow();
+            yield return WaitUntilOrFail(() => game.Score == 2, 1f, "the second orb");
+            Assert.AreEqual(2, game.Swarm.Count);
+            Assert.Greater(game.Swarm.EchoAt(1).Delay, echo.Delay);
+            Assert.AreEqual(2, game.Sound.TimesPlayed(Sfx.Tick), "only the two Swarm warnings tick (no Classic countdown)");
+        }
+
+        [UnityTest]
+        public IEnumerator TouchingAnEchoCatchesYouAndSavesTheSwarmBest()
+        {
+            yield return LoadGame();
+            ProgressStore.SwarmBestScore = 0;
+            game.SetGameMode(GameMode.Swarm);
+            game.StartRun();
+            yield return null;
+
+            // Standing still on the start point: the first echo appears right on top of you.
+            CollectOrbNow();
+            yield return WaitUntilOrFail(() => game.State == RunState.GameOver, game.Config.swarmEchoWarnSeconds + 2f, "being caught");
+            Assert.AreEqual(1, game.Score);
+            Assert.IsTrue(game.IsNewBest);
+            Assert.AreEqual(1, ProgressStore.SwarmBestScore, "Swarm keeps its own best");
+            Assert.AreEqual(null, game.NewlyUnlocked, "Swarm runs don't unlock power-ups");
+
+            yield return WaitUntilOrFail(() => IsShown("UI/SafeArea/GameOverPanel"), 2f, "the game over panel");
+            Assert.AreEqual("CAUGHT", GameObject.Find("GameOverPanel/Title").GetComponent<Text>().text);
+            StringAssert.Contains("1 echo caught you", GameObject.Find("GameOverPanel/Cause").GetComponent<Text>().text);
+
+            // Back to the menu: portrait again.
+            game.ReturnToMenu();
+            Assert.IsFalse(game.Arena.Landscape);
+            Assert.Greater(game.Arena.Bounds.height, game.Arena.Bounds.width);
+        }
+
+        [UnityTest]
+        public IEnumerator ModeButtonsSwitchModesAndTheChoiceIsRemembered()
+        {
+            yield return LoadGame();
+            Assert.AreEqual(GameMode.Classic, game.Mode);
+            Assert.IsTrue(IsShown("UI/SafeArea/MenuPanel/DifficultyRow"), "difficulty shown for Classic");
+
+            GameObject.Find("Mode SWARM").GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(GameMode.Swarm, game.Mode);
+            Assert.IsFalse(IsShown("UI/SafeArea/MenuPanel/DifficultyRow"), "no difficulty for Swarm");
+            StringAssert.Contains("echo", GameObject.Find("DifficultyHint").GetComponent<Text>().text);
+            Assert.AreEqual((int)GameMode.Swarm, ProgressStore.SelectedMode);
+
+            yield return LoadGame();
+            Assert.AreEqual(GameMode.Swarm, game.Mode, "remembered after reload");
+
+            GameObject.Find("Mode CLASSIC").GetComponent<Button>().onClick.Invoke();
+            Assert.AreEqual(GameMode.Classic, game.Mode);
+            Assert.AreEqual(game.Difficulty.description, GameObject.Find("DifficultyHint").GetComponent<Text>().text);
+        }
+    }
+}

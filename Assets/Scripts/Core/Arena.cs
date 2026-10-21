@@ -25,12 +25,32 @@ namespace EchoRun
         private int lastPixelWidth;
         private int lastPixelHeight;
         private Rect lastSafeArea;
+        private bool landscape;
 
         /// <summary>Playable area in world space, centred on the origin.</summary>
         public Rect Bounds { get; private set; }
 
         /// <summary>Where the layout puts the camera; screen shake offsets from here.</summary>
         public Vector2 CameraBasePosition { get; private set; }
+
+        /// <summary>Swarm lays the arena on its side (fixed height, width adapts). Changing it re-lays out at once.</summary>
+        public bool Landscape
+        {
+            get => landscape;
+            set
+            {
+                if (landscape == value)
+                {
+                    return;
+                }
+
+                landscape = value;
+                if (config != null)
+                {
+                    RefreshLayout(true);
+                }
+            }
+        }
 
         /// <summary>Base grid colour (before ArenaAmbience modulates it).</summary>
         public Color GridColor => gridColor;
@@ -139,7 +159,7 @@ namespace EchoRun
             lastPixelHeight = h;
             lastSafeArea = safe;
 
-            Apply(ArenaLayout.Compute(w, h, safe, config), gameCamera, config.borderThickness);
+            Apply(ArenaLayout.Compute(w, h, safe, config, landscape), gameCamera, config.borderThickness);
             LayoutChanged?.Invoke(Bounds);
         }
 

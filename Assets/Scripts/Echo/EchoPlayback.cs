@@ -36,6 +36,9 @@ namespace EchoRun
         [SerializeField] private SpriteRenderer glow;
         [SerializeField] private SpriteRenderer cue;
 
+        [Tooltip("Optional short trail behind the echo (Swarm echoes). Only drawn while the echo is active.")]
+        [SerializeField] private TrailRenderer trail;
+
         [Tooltip("Cue ring scale (relative to its rest size) at the start of the cue; it shrinks to 1.")]
         [SerializeField] private float cueStartScale = 3f;
 
@@ -55,6 +58,8 @@ namespace EchoRun
 
         private EchoVisualMode visualMode;
         private bool modeEndingSoon;
+        private float delay;
+        private float cueSeconds;
 
         public EchoPhase Phase { get; private set; } = EchoPhase.Hidden;
         public EchoVisualMode VisualMode => visualMode;
@@ -90,11 +95,29 @@ namespace EchoRun
             ResetEcho();
         }
 
+        /// <summary>Delay this echo replays at, in seconds (Classic: GameConfig.echoDelay).</summary>
+        public float Delay => delay;
+
         public void ResetEcho()
         {
-            PlaybackTime = -config.echoDelay;
+            delay = config.echoDelay;
+            cueSeconds = config.echoCueDuration;
+            PlaybackTime = -delay;
             visualMode = EchoVisualMode.Normal;
             modeEndingSoon = false;
+            SetPhase(EchoPhase.Hidden);
+        }
+
+        /// <summary>
+        /// Swarm: this echo replays the run from its start, <paramref name="replayDelay"/> seconds late, after a
+        /// <paramref name="cue"/>-second warning at the start point.
+        /// </summary>
+        /// <param name="runTime">Current run time, so the playback clock starts exactly on time (no catch-up).</param>
+        public void SetDelay(float replayDelay, float cue, float runTime)
+        {
+            delay = replayDelay;
+            cueSeconds = cue;
+            PlaybackTime = runTime - delay;
             SetPhase(EchoPhase.Hidden);
         }
 
@@ -116,7 +139,6 @@ namespace EchoRun
         /// <param name="frozen">True while Echo Freeze holds the echo in place.</param>
         public void Tick(float runTime, float deltaTime, bool frozen)
         {
-            float delay = config.echoDelay;
             float target = runTime - delay;
             if (!frozen)
             {
@@ -129,7 +151,7 @@ namespace EchoRun
             // Never fall further behind than the recorded history covers (moves smoothly, never jumps).
             PlaybackTime = Mathf.Max(PlaybackTime, target - config.maxEchoExtraLag);
 
-            float cueDuration = Mathf.Min(config.echoCueDuration, delay);
+            float cueDuration = Mathf.Min(cueSeconds, delay);
             EchoPhase next = PlaybackTime >= 0f ? EchoPhase.Active
                 : PlaybackTime >= -cueDuration ? EchoPhase.Incoming
                 : EchoPhase.Hidden;
@@ -223,6 +245,12 @@ namespace EchoRun
             shell.enabled = active || incoming;
             glow.enabled = active;
             cue.enabled = incoming;
+            if (trail != null)
+            {
+                trail.Clear();
+                trail.emitting = active;
+            }
+
             ApplyLook(visualMode, 0f);
             cue.transform.localScale = cueBaseScale;
         }

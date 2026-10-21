@@ -32,6 +32,8 @@ namespace EchoRun.EditorTools
         private const string RouteMaterialPath = MaterialFolder + "/RouteLine.mat";
         private const string ParticleMaterialPath = MaterialFolder + "/Particle.mat";
         private const string PostFxProfilePath = "Assets/Settings/EchoRunPostFX.asset";
+        private const string SfxFolder = "Assets/Audio/Sfx";
+        private const string MusicFolder = "Assets/Audio/Music";
         private const string UnlitSpriteShaderPath = "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Unlit-Default.shader";
 
         // Sorting orders; higher draws on top.
@@ -80,6 +82,7 @@ namespace EchoRun.EditorTools
             public Sprite RoundGlow;
 
             public Sprite IconShield;
+            public Sprite IconGear;
         }
 
         private struct Materials
@@ -99,6 +102,7 @@ namespace EchoRun.EditorTools
         private struct UiRefs
         {
             public HUDController Hud;
+            public SettingsController Settings;
             public RectTransform PopupLayer;
             public Text[] Popups;
             public Text[] OrbLabels;
@@ -149,6 +153,7 @@ namespace EchoRun.EditorTools
             GameObject playerPrefab = SavePrefab(CreatePlayer(config, orbDiameter, sprites, materials));
             // The echo replays the player's path, so it shares the player's size.
             GameObject echoPrefab = SavePrefab(CreateEcho(config, orbDiameter, sprites, materials));
+            GameObject swarmEchoPrefab = SavePrefab(CreateSwarmEcho(config, orbDiameter, sprites, materials));
             GameObject cellPrefab = SavePrefab(CreatePickup("EnergyCell", CollectibleType.EnergyCell, sprites.Hex,
                 config.energyCellColor, config.energyCellRadius * 2.2f, 45f, 0.06f, 1.2f, sprites, materials));
             GameObject sparkPrefab = SavePrefab(CreatePickup("ResonanceSpark", CollectibleType.ResonanceSpark, sprites.Star,
@@ -178,8 +183,10 @@ namespace EchoRun.EditorTools
                 ("powerUpOrbPrefab", orbPrefab.GetComponent<Collectible>()));
 
             EchoRoute route = CreateRoute(materials);
-            UiRefs ui = CreateUI(config, sprites);
+            SwarmMode swarm = CreateSwarm(config, swarmEchoPrefab, scene);
+            UiRefs ui = CreateUI(config, sprites, cam);
             FeedbackController feedback = CreateFeedback(ui, sprites, materials);
+            AudioManager sound = CreateAudio();
             CreateEventSystem();
             CreatePostProcessing(cam);
 
@@ -193,7 +200,9 @@ namespace EchoRun.EditorTools
                 ("echo", echo.GetComponent<EchoPlayback>()),
                 ("collectibles", collectibles),
                 ("route", route),
-                ("feedback", feedback));
+                ("feedback", feedback),
+                ("sound", sound),
+                ("swarm", swarm));
 
             ValidateReferences(manager);
             ValidateReferences(collectibles);
@@ -202,6 +211,9 @@ namespace EchoRun.EditorTools
             ValidateReferences(arena);
             ValidateReferences(ui.Hud);
             ValidateReferences(feedback);
+            ValidateReferences(sound);
+            ValidateReferences(swarm);
+            ValidateReferences(ui.Settings);
 
             if (!EditorSceneManager.SaveScene(scene, ScenePath))
             {
@@ -383,6 +395,15 @@ namespace EchoRun.EditorTools
                     float halfWidth = y > -0.05f ? 0.78f : 0.78f * (1f - Mathf.Pow(Mathf.Clamp01((-0.05f - y) / 0.88f), 1.5f));
                     float edge = Mathf.Min(halfWidth - Mathf.Abs(x), 0.86f - y);
                     return Mathf.Clamp01(edge * 64f + 0.5f);
+                }),
+                // Gear: eight rounded teeth around a ring with a hole.
+                IconGear = WriteSprite("IconGear", 128, 128f, (x, y) =>
+                {
+                    float r = Mathf.Sqrt(x * x + y * y);
+                    float angle = Mathf.Atan2(y, x);
+                    float teeth = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-0.25f, 0.25f, Mathf.Cos(angle * 8f)));
+                    float outer = 0.68f + 0.2f * teeth;
+                    return Mathf.Clamp01((outer - r) * 64f + 0.5f) * Mathf.Clamp01((r - 0.3f) * 64f + 0.5f);
                 }),
             };
         }
@@ -574,9 +595,50 @@ namespace EchoRun.EditorTools
             cue.transform.localScale = Vector3.one * diameter * 1.6f;
             cue.enabled = false;
 
+            // A subtle fading trail (the brief's "translucent purple with a subtle trail"); only drawn while active.
+            var trail = root.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = materials.Fx;
+            trail.time = 0.45f;
+            trail.minVertexDistance = 0.04f;
+            trail.widthMultiplier = diameter * 0.45f;
+            trail.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 0f));
+            trail.numCapVertices = 3;
+            trail.sortingOrder = EchoOrder - 2;
+            trail.emitting = false;
+            var trailColors = new Gradient();
+            trailColors.SetKeys(
+                new[] { new GradientColorKey(shellColor, 0f), new GradientColorKey(shellColor, 1f) },
+                new[] { new GradientAlphaKey(0.45f, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = trailColors;
+
             var playback = root.AddComponent<EchoPlayback>();
-            SetReferences(playback, ("body", body), ("shell", shell), ("glow", glow), ("cue", cue));
+            SetReferences(playback, ("body", body), ("shell", shell), ("glow", glow), ("cue", cue), ("trail", trail));
             return root;
+        }
+
+        /// <summary>A Swarm echo: the same look as the Classic echo, in its own prefab for the Swarm pool.</summary>
+        private static GameObject CreateSwarmEcho(GameConfig config, float diameter, SpriteSet sprites, Materials materials)
+        {
+            GameObject root = CreateEcho(config, diameter, sprites, materials);
+            root.name = "SwarmEcho";
+            return root;
+        }
+
+        /// <summary>Swarm rules object with its fixed pool of echoes (GameConfig.swarmMaxEchoes).</summary>
+        private static SwarmMode CreateSwarm(GameConfig config, GameObject swarmEchoPrefab, Scene scene)
+        {
+            var swarm = new GameObject("Swarm").AddComponent<SwarmMode>();
+            var echoes = new Object[config.swarmMaxEchoes];
+            for (int i = 0; i < echoes.Length; i++)
+            {
+                var echo = (GameObject)PrefabUtility.InstantiatePrefab(swarmEchoPrefab, scene);
+                echo.name = "SwarmEcho " + i;
+                echo.transform.SetParent(swarm.transform, false);
+                echoes[i] = echo.GetComponent<EchoPlayback>();
+            }
+
+            SetArray(swarm, "echoes", echoes);
+            return swarm;
         }
 
         /// <summary>Pickup root (Collectible, unscaled) with an animated tinted shape and a soft glow behind it.</summary>
@@ -679,6 +741,61 @@ namespace EchoRun.EditorTools
                 ("sparkles", CreateSparkles(go.transform, materials)),
                 ("ambience", CreateAmbience(sprites, materials)));
             return feedback;
+        }
+
+        /// <summary>
+        /// Sound: loads the generated effects (one per Sfx value) and music stems (one per MusicLayer value) and sets
+        /// their import options (effects decompressed on load; music compressed in memory, Vorbis).
+        /// Regenerate the WAVs with Tools/generate_audio.py.
+        /// </summary>
+        private static AudioManager CreateAudio()
+        {
+            var sound = new GameObject("Audio").AddComponent<AudioManager>();
+            string[] sfxNames = Enum.GetNames(typeof(Sfx));
+            var sfx = new Object[sfxNames.Length];
+            for (int i = 0; i < sfxNames.Length; i++)
+            {
+                sfx[i] = LoadAudio(SfxFolder + "/" + sfxNames[i] + ".wav", AudioClipLoadType.DecompressOnLoad, 0.7f);
+            }
+
+            string[] layerNames = Enum.GetNames(typeof(MusicLayer));
+            var music = new Object[layerNames.Length];
+            for (int i = 0; i < layerNames.Length; i++)
+            {
+                music[i] = LoadAudio(MusicFolder + "/" + layerNames[i] + ".wav", AudioClipLoadType.CompressedInMemory, 0.55f);
+            }
+
+            SetArray(sound, "sfxClips", sfx);
+            SetArray(sound, "musicClips", music);
+            return sound;
+        }
+
+        private static AudioClip LoadAudio(string path, AudioClipLoadType loadType, float quality)
+        {
+            var importer = AssetImporter.GetAtPath(path) as AudioImporter;
+            if (importer == null)
+            {
+                throw new InvalidOperationException("[GameSceneBuilder] Missing audio " + path + " (run Tools/generate_audio.py)");
+            }
+
+            AudioImporterSampleSettings settings = importer.defaultSampleSettings;
+            bool dirty = !importer.forceToMono || importer.loadInBackground || settings.loadType != loadType
+                || settings.compressionFormat != AudioCompressionFormat.Vorbis || !Mathf.Approximately(settings.quality, quality)
+                || settings.preloadAudioData != true;
+            if (dirty)
+            {
+                importer.forceToMono = true;
+                importer.loadInBackground = false;
+                settings.loadType = loadType;
+                settings.compressionFormat = AudioCompressionFormat.Vorbis;
+                settings.quality = quality;
+                settings.preloadAudioData = true;
+                settings.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
+                importer.defaultSampleSettings = settings;
+                importer.SaveAndReimport();
+            }
+
+            return AssetDatabase.LoadAssetAtPath<AudioClip>(path);
         }
 
         /// <summary>Sparkle bursts: emitted on demand by FeedbackController; particles shrink, fade and slow down.</summary>

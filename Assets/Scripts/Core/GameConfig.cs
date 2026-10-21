@@ -68,6 +68,26 @@ namespace EchoRun
         [Tooltip("0 = the orb stays exactly under the finger (no input lag). Above 0 it eases toward the finger, closing this fraction per second (smoother but laggier).")]
         [Min(0f)] public float playerFollowSharpness = 0f;
 
+        [Header("Joystick (Swarm, and Classic when the Joystick setting is on)")]
+        [Tooltip("Speed at full tilt, world units per second.")]
+        [Min(0.1f)] public float joystickSpeed = 6.5f;
+        [Tooltip("Thumb travel for full tilt, as a fraction of the screen's short side.")]
+        [Range(0.03f, 0.3f)] public float joystickRadius = 0.14f;
+        [Tooltip("The stick's base only slides after the thumb once it is this many radii from the centre (higher = base stays put).")]
+        [Range(1f, 4f)] public float joystickFollowSlack = 1.6f;
+        [Tooltip("Tilt below this fraction is ignored.")]
+        [Range(0f, 0.5f)] public float joystickDeadZone = 0.12f;
+
+        [Header("Swarm mode")]
+        [Tooltip("Warning before a new echo appears at the run's start point (it is harmless meanwhile).")]
+        [Min(0.2f)] public float swarmEchoWarnSeconds = 1.5f;
+        [Range(1, 60)] public int swarmMaxEchoes = 30;
+        public int swarmOrbScore = 1;
+        [Min(0f)] public float swarmOrbMinDistanceFromPlayer = 3f;
+        [Min(0f)] public float swarmOrbMinDistanceFromEchoes = 1.6f;
+        [Tooltip("Recorded history kept for Swarm echoes (each replays the run from its start).")]
+        [Min(10f)] public float swarmHistorySeconds = 600f;
+
         [Header("Echo")]
         [Tooltip("Seconds between the player's movement and the echo replaying it.")]
         [Min(0.5f)] public float echoDelay = 5f;
