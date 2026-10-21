@@ -17,6 +17,7 @@ namespace EchoRun.Tests
         private bool vibration;
         private bool glow;
         private bool joystick;
+        private float joystickSize;
         private int swarmBest;
         private int mode;
 
@@ -35,12 +36,14 @@ namespace EchoRun.Tests
             vibration = SettingsStore.Vibration;
             glow = SettingsStore.Glow;
             joystick = SettingsStore.Joystick;
+            joystickSize = SettingsStore.JoystickSize;
             swarmBest = ProgressStore.SwarmBestScore;
             mode = ProgressStore.SelectedMode;
 
             // Tests assume Classic with finger-follow steering, whatever the developer last played.
             ProgressStore.SelectedMode = (int)GameMode.Classic;
             SettingsStore.Joystick = false;
+            SettingsStore.JoystickSize = 1f;
         }
 
         [OneTimeTearDown]
@@ -58,6 +61,7 @@ namespace EchoRun.Tests
             SettingsStore.Vibration = vibration;
             SettingsStore.Glow = glow;
             SettingsStore.Joystick = joystick;
+            SettingsStore.JoystickSize = joystickSize;
             ProgressStore.SwarmBestScore = swarmBest;
             ProgressStore.SelectedMode = mode;
 

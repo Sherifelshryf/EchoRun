@@ -96,15 +96,23 @@ namespace EchoRun.Tests
             // The HUD may update before the player within a frame, so the stick can appear one frame later.
             yield return WaitUntilOrFail(() => IsShown("UI/Joystick"), 0.5f, "the stick to appear where the thumb went down");
 
-            // A tiny tilt inside the dead zone doesn't move the orb.
+            // The tiny centre spot doesn't move the orb; the middle zone moves it slowly.
             float radius = game.Player.JoystickRadiusPixels;
-            Move(mouse.position, thumb + new Vector2(radius * 0.05f, 0f));
+            Move(mouse.position, thumb + new Vector2(radius * game.Config.joystickStillSpot * 0.5f, 0f));
             yield return new WaitForSeconds(0.2f);
-            Assert.AreEqual(start.x, game.Player.Position.x, 1e-3f, "dead zone");
+            Assert.AreEqual(start.x, game.Player.Position.x, 1e-3f, "still spot");
+            // (Leftwards, so the full-tilt run to the right below has room before the wall.)
+            Move(mouse.position, thumb - new Vector2(radius * game.Config.joystickDeadZone * 0.9f, 0f));
+            yield return new WaitForSeconds(0.5f);
+            float slowSpeed = (start.x - game.Player.Position.x) / 0.5f;
+            Assert.Greater(slowSpeed, 0.05f, "the middle moves the player");
+            Assert.Less(slowSpeed, game.Config.joystickSpeed * game.Config.joystickPrecisionSpeed * 1.2f, "slowly");
+            start = game.Player.Position;
 
             // Full tilt to the right: moves right at about joystickSpeed, not up or down.
             Move(mouse.position, thumb + new Vector2(radius * 1.5f, 0f));
             yield return WaitUntilOrFail(() => game.Player.Position.x > start.x + 0.05f, 1f, "the orb to move");
+            yield return new WaitForSeconds(0.3f); // let the light smoothing settle
             float x0 = game.Player.Position.x;
             float t0 = game.ElapsedTime;
             yield return new WaitForSeconds(0.25f);
@@ -112,19 +120,44 @@ namespace EchoRun.Tests
             Assert.AreEqual(game.Config.joystickSpeed, speed, game.Config.joystickSpeed * 0.15f, "full-tilt speed");
             Assert.AreEqual(start.y, game.Player.Position.y, 1e-3f);
             Assert.AreEqual(1f, game.Player.JoystickTilt.magnitude, 1e-3f, "past the rim is full tilt");
+            Assert.AreEqual(1f, game.Player.JoystickOutput, 1e-3f, "full output");
+            Color ring = GameObject.Find("UI/Joystick/Ring").GetComponent<Image>().color;
+            Assert.AreEqual(game.Config.playerColor.g, ring.g, 0.02f, "the ring lights up cyan at full speed");
+            Assert.AreEqual(game.Config.playerColor.r, ring.r, 0.02f);
             Assert.AreEqual(thumb.x, game.Player.JoystickOrigin.x, 0.5f, "a thumb just past the rim doesn't drag the base");
 
             // Only a thumb far past the rim drags the base along.
-            Move(mouse.position, thumb + new Vector2(radius * 3f, 0f));
+            float farThumb = radius * (game.Config.joystickFollowSlack + 1.5f);
+            Move(mouse.position, thumb + new Vector2(farThumb, 0f));
             yield return WaitUntilOrFail(() => game.Player.JoystickOrigin.x > thumb.x + radius, 1f, "the base to follow");
-            Assert.AreEqual(radius * game.Config.joystickFollowSlack, thumb.x + radius * 3f - game.Player.JoystickOrigin.x, 1f);
+            Assert.AreEqual(radius * game.Config.joystickFollowSlack, thumb.x + farThumb - game.Player.JoystickOrigin.x, 1f);
 
             Release(mouse.leftButton);
             yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release");
             Vector2 stopped = game.Player.Position;
             yield return new WaitForSeconds(0.2f);
             Assert.AreEqual(stopped, game.Player.Position, "stops when released");
-            yield return WaitUntilOrFail(() => !IsShown("UI/Joystick"), 0.5f, "the stick to hide when released");
+            // The stick stays where it was, faint, so the thumb can find its centre again.
+            yield return WaitUntilOrFail(() => GameObject.Find("UI/Joystick").GetComponent<CanvasGroup>().alpha < 0.5f, 0.5f, "the stick to rest faintly");
+            Assert.IsTrue(game.Player.JoystickHasRest);
+            Vector2 rest = game.Player.JoystickRestOrigin;
+
+            // A new touch near the resting stick reuses its centre; one far away moves the stick there.
+            Vector2 near = rest + new Vector2(radius * 0.5f, 0f);
+            Move(mouse.position, near);
+            yield return null;
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "the second press");
+            Assert.AreEqual(rest.x, game.Player.JoystickOrigin.x, 0.5f, "near touch keeps the centre");
+            Release(mouse.leftButton);
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release");
+            Vector2 far = rest + new Vector2(0f, radius * 2.5f);
+            Move(mouse.position, far);
+            yield return null;
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "the third press");
+            Assert.AreEqual(far.y, game.Player.JoystickOrigin.y, 0.5f, "far touch moves the stick");
+            Release(mouse.leftButton);
         }
 
         [UnityTest]
@@ -143,6 +176,11 @@ namespace EchoRun.Tests
             Assert.IsNotNull(ActiveOrb(), "one orb on the field from the start");
             Vector2 startPoint = game.Player.Position;
             Assert.AreEqual(Vector2.zero, startPoint, "starts in the centre");
+
+            // Keep the field's orb out of the walk (towards +x, +y), so only the test's pickup counts.
+            ActiveOrb().Despawn();
+            Rect b = game.Arena.Bounds;
+            game.Collectibles.SpawnAt(CollectibleType.EnergyCell, new Vector2(b.xMin + 1f, b.yMin + 1f), game.ElapsedTime);
 
             // Walk away from the start, then pick up an orb.
             Vector2 thumb = ScreenPointFor(Vector2.zero);

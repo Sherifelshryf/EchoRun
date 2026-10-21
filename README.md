@@ -32,7 +32,7 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 - **Pause:** the **II** button at the top centre of the HUD, Escape, or the Android back button. The pause menu has RESUME, RESTART and MENU. After RESUME, a big **3-2-1** (`resumeCountdownSeconds`, 3 s) plays over the frozen arena. A finger put down on the arena during the countdown starts steering the moment play continues, without lifting it. Pressing pause or back during the countdown returns to the pause menu.
 - **Auto-pause:** the run pauses when the app goes to the background, and on phones also when it loses focus (for example, when the notification shade comes down). Coming back shows the pause menu.
 - While paused, the run clock, echo, pickups and power-up timers stop, and `Time.timeScale` is 0. Slow Time's 0.5 is restored after the countdown. RESTART and MENU abandon the run: an abandoned run doesn't count toward power-up unlocks.
-- **Joystick:** Swarm always uses a floating joystick: it appears where your thumb lands, and the orb moves its way, faster with more tilt. Classic can use it too (Settings ▸ JOYSTICK). The base stays put unless the thumb goes well past the rim. Tune `joystickSpeed` (6.5), `joystickRadius` (0.14 of the short side), `joystickFollowSlack` (1.6) and `joystickDeadZone` in `GameConfig`.
+- **Joystick:** Swarm always uses a floating joystick: it appears where your thumb lands, and the orb moves its way. It is 6.5 mm in radius (by screen DPI). Only a tiny centre spot is still; the middle 20% moves slowly (up to 18% of top speed) for fine control. Full speed comes at 90% of the radius, a response curve (exponent 1.7) gives fine control at small tilts, and light smoothing filters thumb jitter. After the first touch the stick rests faintly where it was used, and a nearby touch reuses that centre. The ring lights up at full speed. See `JoystickMath`. Classic can use it too (Settings ▸ JOYSTICK). The base stays put unless the thumb goes well past the rim. Tune `joystickSpeed` (7), `joystickSmoothing`, `joystickReuseDistance`, `joystickRadiusMillimetres`, `joystickOuterSaturation`, `joystickResponseExponent`, `joystickFollowSlack` and `joystickDeadZone` in `GameConfig`.
 - The project uses the **Input System package only** (Player Settings ▸ Active Input Handling = Input System). UI input runs through `InputSystemUIInputModule` with its default UI actions.
 
 ## How it's put together
@@ -125,7 +125,7 @@ Designed with the developer in an interview (2026-10-19). All values live in `Ga
 ## Sound and settings
 - **Audio** is original and synthesized by `python Tools/generate_audio.py`, which needs numpy and scipy. Rerun it after changing a sound, then rebuild the scene. Effect names match the `Sfx` enum, and music layers match `MusicLayer`.
 - **`AudioManager`** plays the effects and mixes the four synthwave stems by run intensity. It muffles music while paused and bends the pitch during slow motion.
-- **Settings** (gear on the menu, SETTINGS in the pause menu): Sound and Music volume, Vibration and Glow. They're saved in PlayerPrefs through `SettingsStore`.
+- **Settings** (gear on the menu, SETTINGS in the pause menu): Sound and Music volume, Vibration, Glow, Joystick for Classic, and STICK SIZE (50–200%). They're saved in PlayerPrefs through `SettingsStore`.
 
 ## Ads
 Not implemented yet (Phase 7). The game will compile and run with ads disabled.

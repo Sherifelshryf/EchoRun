@@ -32,6 +32,7 @@ namespace EchoRun.EditorTools
         private const string RouteMaterialPath = MaterialFolder + "/RouteLine.mat";
         private const string ParticleMaterialPath = MaterialFolder + "/Particle.mat";
         private const string PostFxProfilePath = "Assets/Settings/EchoRunPostFX.asset";
+        private const string MobileRenderPipelinePath = "Assets/Settings/Mobile_RPAsset.asset";
         private const string SfxFolder = "Assets/Audio/Sfx";
         private const string MusicFolder = "Assets/Audio/Music";
         private const string UnlitSpriteShaderPath = "Packages/com.unity.render-pipelines.universal/Shaders/2D/Sprite-Unlit-Default.shader";
@@ -239,6 +240,59 @@ namespace EchoRun.EditorTools
             // Smaller Android download: strip unused managed code and compile IL2CPP for size.
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
+
+            // Snappier sound: a 512-sample DSP buffer ("Good latency") instead of 1024 ("Best performance").
+            SetSerialized("ProjectSettings/AudioManager.asset", ("m_RequestedDSPBufferSize", 512f), ("m_DSPBufferSize", 512f));
+
+            // Phone renderer: this 2D game uses no HDR, shadows, extra lights, terrain, LOD or lens flares, so turn them
+            // off (less bandwidth, fewer shader variants), and render the world at full resolution so the thin neon
+            // lines stay crisp (the scene itself is light).
+            SetSerialized(MobileRenderPipelinePath,
+                ("m_SupportsHDR", 0f),
+                ("m_RenderScale", 1f),
+                ("m_MainLightShadowsSupported", 0f),
+                ("m_AdditionalLightsRenderingMode", 0f),
+                ("m_SupportsTerrainHoles", 0f),
+                ("m_EnableLODCrossFade", 0f),
+                ("m_SupportDataDrivenLensFlare", 0f));
+        }
+
+        /// <summary>Sets numeric/bool serialized fields on a settings asset through Unity's serialization (no YAML editing).</summary>
+        private static void SetSerialized(string assetPath, params (string field, float value)[] values)
+        {
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
+            if (assets.Length == 0 || assets[0] == null)
+            {
+                throw new InvalidOperationException("[GameSceneBuilder] Missing settings asset " + assetPath);
+            }
+
+            var serialized = new SerializedObject(assets[0]);
+            foreach ((string field, float value) in values)
+            {
+                SerializedProperty property = serialized.FindProperty(field);
+                if (property == null)
+                {
+                    throw new InvalidOperationException("[GameSceneBuilder] " + assetPath + " has no field " + field);
+                }
+
+                switch (property.propertyType)
+                {
+                    case SerializedPropertyType.Boolean:
+                        property.boolValue = value != 0f;
+                        break;
+                    case SerializedPropertyType.Float:
+                        property.floatValue = value;
+                        break;
+                    default:
+                        property.intValue = Mathf.RoundToInt(value);
+                        break;
+                }
+            }
+
+            if (serialized.ApplyModifiedPropertiesWithoutUndo())
+            {
+                EditorUtility.SetDirty(assets[0]);
+            }
         }
 
         private static void RegisterSceneInBuildSettings()

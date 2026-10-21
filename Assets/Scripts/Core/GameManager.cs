@@ -64,6 +64,7 @@ namespace EchoRun
         private int runCount;
         private float deathSlowMoRemaining;
         private float ignoreFocusLossUntil;
+        private int displayRefreshRate = 60;
 
         public RunState State { get; private set; } = RunState.Menu;
 
@@ -142,13 +143,10 @@ namespace EchoRun
                 return;
             }
 
-            // Phones default to 30 fps, which adds a frame of input lag; run at the display's own refresh rate
-            // (60/90/120 Hz). Desktop and the Editor keep their defaults (vsync), so tests are unaffected.
-            if (Application.isMobilePlatform)
-            {
-                int refreshRate = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
-                Application.targetFrameRate = refreshRate >= 30 ? refreshRate : 60;
-            }
+            // Phones default to 30 fps, which adds a frame of input lag. Play runs at the display's own refresh rate
+            // (60/90/120 Hz); menus and pause drop to about 60 to save battery (see ApplyFrameRate).
+            int refreshRate = Mathf.RoundToInt((float)Screen.currentResolution.refreshRateRatio.value);
+            displayRefreshRate = refreshRate >= 30 ? refreshRate : 60;
 
             gameCamera.backgroundColor = config.backgroundColor;
             arena.Initialize(config, gameCamera);
@@ -495,6 +493,23 @@ namespace EchoRun
             }
         }
 
+        /// <summary>
+        /// Phones only (desktop and the Editor keep vsync, so tests are unaffected): full refresh rate while playing or
+        /// counting down for the lowest input lag; about 60 fps elsewhere. Android needs the refresh rate divided by
+        /// a whole number, so 120 Hz gives 60, 90 Hz gives 45 and 60 Hz stays 60.
+        /// </summary>
+        private void ApplyFrameRate(RunState state)
+        {
+            if (!Application.isMobilePlatform)
+            {
+                return;
+            }
+
+            bool live = state == RunState.Playing || state == RunState.Resuming;
+            int divisor = live ? 1 : Mathf.Max(1, Mathf.RoundToInt(displayRefreshRate / 60f));
+            Application.targetFrameRate = displayRefreshRate / divisor;
+        }
+
         // Swarm plays in landscape (on phones the screen rotates); the menu and Classic stay portrait.
         // The orientation is forced: auto-rotation would wait for the player to turn the phone and never happens
         // with rotation lock on (found on device, 2026-10-21).
@@ -579,6 +594,7 @@ namespace EchoRun
 
             // The menu legend shows the orb; a live one behind the buttons only gets in the way.
             player.gameObject.SetActive(next != RunState.Menu);
+            ApplyFrameRate(next);
             StateChanged?.Invoke(next);
         }
     }

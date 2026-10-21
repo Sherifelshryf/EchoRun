@@ -17,6 +17,9 @@ namespace EchoRun
         [SerializeField] private NeonToggle vibrationToggle;
         [SerializeField] private NeonToggle glowToggle;
         [SerializeField] private NeonToggle joystickToggle;
+        [Tooltip("STICK SIZE (0.5–2) and its percentage readout.")]
+        [SerializeField] private Slider joystickSizeSlider;
+        [SerializeField] private Text joystickSizeText;
         [SerializeField] private Button doneButton;
         [SerializeField] private Button menuGearButton;
         [SerializeField] private Button pauseSettingsButton;
@@ -38,6 +41,8 @@ namespace EchoRun
             vibrationToggle.SetWithoutNotify(SettingsStore.Vibration);
             glowToggle.SetWithoutNotify(SettingsStore.Glow);
             joystickToggle.SetWithoutNotify(SettingsStore.Joystick);
+            joystickSizeSlider.SetValueWithoutNotify(SettingsStore.JoystickSize);
+            ShowJoystickSize();
             ApplyGlow();
 
             sfxSlider.onValueChanged.AddListener(OnSfxChanged);
@@ -45,6 +50,7 @@ namespace EchoRun
             vibrationToggle.Changed += OnVibrationChanged;
             glowToggle.Changed += OnGlowChanged;
             joystickToggle.Changed += OnJoystickChanged;
+            joystickSizeSlider.onValueChanged.AddListener(OnJoystickSizeChanged);
             doneButton.onClick.AddListener(Close);
             menuGearButton.onClick.AddListener(Open);
             pauseSettingsButton.onClick.AddListener(Open);
@@ -65,6 +71,7 @@ namespace EchoRun
             vibrationToggle.Changed -= OnVibrationChanged;
             glowToggle.Changed -= OnGlowChanged;
             joystickToggle.Changed -= OnJoystickChanged;
+            joystickSizeSlider.onValueChanged.RemoveListener(OnJoystickSizeChanged);
             doneButton.onClick.RemoveListener(Close);
             menuGearButton.onClick.RemoveListener(Open);
             pauseSettingsButton.onClick.RemoveListener(Open);
@@ -135,6 +142,18 @@ namespace EchoRun
             {
                 game.Player.UseJoystick = on;
             }
+        }
+
+        // Applies at once (the stick reads the setting every frame), also in a paused run.
+        private void OnJoystickSizeChanged(float value)
+        {
+            SettingsStore.JoystickSize = value;
+            ShowJoystickSize();
+        }
+
+        private void ShowJoystickSize()
+        {
+            joystickSizeText.text = TextCache.Number(Mathf.RoundToInt(SettingsStore.JoystickSize * 100f)) + "%";
         }
 
         private void ApplyGlow()

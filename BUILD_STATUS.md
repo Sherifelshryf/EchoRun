@@ -81,6 +81,59 @@ Request: "add a gamemode, this, using a joystick to move", with a 20 s landscape
   - Mode select: CLASSIC / SWARM buttons above PLAY, with a separate best score per mode.
   - Echo colour: violet, like Classic.
 
+## STICK SIZE setting (2026-10-21)
+- Request: "add a slider in the settings to adjust joystick size".
+- `SettingsStore.JoystickSize` ranges from 0.5 to 2 (1 = default) and is saved. `PlayerController.JoystickRadiusPixels` scales the millimetre size and both limits by it, and reads it every frame, so it applies at once, also from the pause menu.
+- The Settings panel has a new STICK SIZE row with a percentage readout; the rows were tightened to fit six.
+- Covered by `AudioAndSettingsTests` (scaling, the percentage and the minimum clamp) and by `ProgressGuard` and per-test restore. Settings, capture and Swarm tests passed 9/9, and the screenshot was checked.
+
+## Joystick feedback 5: smaller stick, a middle that moves (2026-10-21)
+The request was "this piece is too big … 50% smaller", plus wanting the middle of the stick to move the player while staying "a little bit big". I clarified: the joystick (not the character) shrinks by 50%, and the middle becomes a slow-move zone.
+- **Size:** radius 13 mm → 6.5 mm. The size limits are halved to 5–11% of the short side (7% without DPI).
+- **Precision zone** replaces the dead zone (`JoystickMath.Output`):
+  - A 3% still spot at the centre doesn't move.
+  - Up to 20% of the radius moves linearly up to 18% of top speed (`joystickPrecisionSpeed`).
+  - Beyond that, the curve continues to full speed at 90%.
+  - Output is continuous throughout. On screen the zone is the same size as the old 10% dead zone was on the larger stick.
+- Unity batch mode: EditMode 65/65; Swarm tests 4/4 after moving the test's slow-zone step leftwards (its rightward step had pushed the orb into the wall before the full-speed check); pause and capture classes passed in the same run. Feel not yet checked on a device.
+
+## Joystick feedback 4: "now player is too slow" (2026-10-21)
+- `joystickSpeed` raised from 5.5 to 7 u/s. `joystickResponseExponent` lowered from 2.0 to 1.7 and `joystickOuterSaturation` from 0.92 to 0.9, so partial tilts are quicker as well: half of the live range went from about 1.4 to about 2.2 u/s. Smoothing and the sticky base are unchanged. Asset updated. Swarm tests pass 4/4. Feel not yet checked on a device.
+
+## Joystick feedback 3: "still weird" (2026-10-21)
+I asked about the symptoms. The developer picked "too twitchy" (hard to make small moves, overshoots) and "stick feels out of place" (drifts, the thumb loses its centre), in both modes, and asked me to choose the fix.
+- **Twitchy:**
+  - Longer throw: 13 mm radius instead of 11 (max 22% of the short side).
+  - Top speed 5.5 instead of 6.5 u/s.
+  - Full speed at 92% of the radius instead of 85%.
+  - Response exponent 2.0 instead of 1.6.
+  - **Smoothing while steering** (`joystickSmoothing` 16/s, about 60 ms) filters thumb jitter. Letting go still stops at once, so there's no drift or overshoot.
+- **Out of place:**
+  - **Sticky base:** after the first touch of a run, the stick rests where it was used, shown faintly at 30% alpha. A new touch within 1.5 radii reuses that centre, and a touch farther away moves the stick there.
+  - The base only follows a thumb more than 2.5 radii out, instead of 1.6.
+- Code: `JoystickMath.PressOrigin` and `Approach` (unit tested); the `PlayerController` rest state and velocity; and `HUDController` showing the resting stick via a `CanvasGroup`.
+
+## Joystick research and optimization pass (2026-10-21)
+Request: "do research and optimize joystick as much as you can, then optimize the whole game".
+
+**Research findings applied to the joystick:**
+- **Scaled radial inner dead zone** (Game Developer, "Doing Thumbstick Dead Zones Right", and the Inversus article): output ramps from 0 at the dead-zone edge, with no jump. Set to 0.1.
+- **Outer saturation zone:** full output before the rim (Inversus "outer dead zone"). Set to 0.85 of the radius, so you don't have to hit the exact rim.
+- **Response curve:** a power curve for fine control at small tilts, full speed unchanged (Inversus; bugnet). Exponent 1.6: half of the live range gives about 33% speed.
+- **Physical size:** thumb-target studies put comfortable targets at about 9–10 mm or more. The radius is now 11 mm via `Screen.dpi` (22 mm across), clamped to 10–20% of the screen's short side, with 14% as the fallback without DPI.
+- **Floating base** (bugnet, Construct): it appears where the thumb lands; it only follows a thumb more than 1.6 radii out.
+- **Edge cue** (abratabia): the ring brightens and turns cyan at full output.
+- **Latency:** input is polled in `Update` rather than through action callbacks, which some reports show can add a frame; this already held. Android frame rates must divide the refresh rate (Unity issue tracker).
+- **Rejected:** pushing a base that starts near the screen edge inward. It would offset the thumb from the centre and move the orb on touch-down.
+- The maths lives in `JoystickMath` and is unit tested (`JoystickMathTests`, 9 cases).
+
+**Whole-game optimizations:**
+- **Garbage:** a PlayMode allocation test (`PerformanceTests`) counts GC.Alloc samples against an empty-scene baseline (the Editor alone allocates about 10 per frame). Over 240 frames Classic adds 0 allocations, and Swarm with 10 echoes adds about 3 (new score strings). HUD numbers and clock strings are cached (`TextCache`).
+- **UI rebuilds:** the HUD, popup layer and joystick have their own nested canvases, so their per-frame movement doesn't rebuild the menus.
+- **Audio latency:** DSP buffer 512 ("Good latency") instead of 1024, set by the builder.
+- **Phone renderer** (`Mobile_RPAsset`, set by the builder): HDR, main-light shadows, additional lights, terrain holes, LOD cross-fade and lens flares are off. They were unused, so turning them off saves bandwidth and shader variants. Render scale is now 1.0 instead of 0.8, so the neon lines stay crisp; the scene is light.
+- **Battery:** menus, pause and game over run at about 60 fps (refresh ÷ whole number). Play and countdowns keep the full refresh rate.
+
 ## Swarm on device: feedback 1 (2026-10-21)
 - **"It's not landscape":** the screen recording showed the landscape arena squeezed into a portrait screen. Auto-rotation restricted to landscape waits for the phone to be turned and doesn't happen with rotation lock on. `SetLandscape` now forces `ScreenOrientation.LandscapeLeft`, and `Portrait` for the menu.
 - **Auto-pause:** the run began with a resume countdown, which suggests the rotation briefly took focus. Focus and pause events are ignored for 1.5 s after an orientation change.

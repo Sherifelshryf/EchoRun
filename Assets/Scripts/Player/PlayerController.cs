@@ -34,6 +34,10 @@ namespace EchoRun
         private bool steering;
         private Vector2 joystickOrigin;
         private Vector2 joystickTilt;
+        private float joystickOutput;
+        private Vector2 joystickVelocity;
+        private Vector2 joystickRest;
+        private bool joystickHasRest;
 
         public Vector2 Position => transform.position;
         public float Radius => config.playerRadius;
@@ -59,8 +63,29 @@ namespace EchoRun
         /// <summary>Stick deflection, length 0..1.</summary>
         public Vector2 JoystickTilt => joystickTilt;
 
-        /// <summary>Thumb travel for full tilt, in screen pixels.</summary>
-        public float JoystickRadiusPixels => config.joystickRadius * Mathf.Min(Screen.width, Screen.height);
+        /// <summary>True once the stick has been placed this run; it then rests (faintly shown) where it was last used.</summary>
+        public bool JoystickHasRest => joystickHasRest;
+
+        /// <summary>Where the stick rests between touches, in screen pixels.</summary>
+        public Vector2 JoystickRestOrigin => joystickRest;
+
+        /// <summary>Movement output 0..1 after dead zone and response curve (1 = full speed; the stick rim lights up).</summary>
+        public float JoystickOutput => joystickOutput;
+
+        /// <summary>
+        /// Thumb travel for full tilt, in screen pixels (physical size when the screen reports its DPI), scaled by the
+        /// STICK SIZE setting.
+        /// </summary>
+        public float JoystickRadiusPixels
+        {
+            get
+            {
+                float size = SettingsStore.JoystickSize;
+                return JoystickMath.RadiusPixels(Screen.dpi, Mathf.Min(Screen.width, Screen.height),
+                    config.joystickRadiusMillimetres * size, config.joystickRadius * size,
+                    config.joystickMinRadius * size, config.joystickMaxRadius * size);
+            }
+        }
 
         public void Initialize(GameConfig gameConfig, Arena gameArena, Camera cam)
         {
@@ -86,6 +111,7 @@ namespace EchoRun
         public void SetControlEnabled(bool enabled, bool continueHeldPress = false)
         {
             controlEnabled = enabled;
+            joystickVelocity = Vector2.zero;
             steering = enabled && continueHeldPress && pointerWasPressed && !pressBeganOverUI;
         }
 
@@ -99,6 +125,8 @@ namespace EchoRun
         public void ResetTo(Vector2 position)
         {
             steering = false;
+            joystickHasRest = false;
+            joystickVelocity = Vector2.zero;
             transform.position = arena.Clamp(position, Radius);
             if (trail != null)
             {
@@ -120,14 +148,26 @@ namespace EchoRun
             if (pressBegan)
             {
                 pressBeganOverUI = IsOverUI(screenPosition);
-                joystickOrigin = screenPosition;
+                joystickOrigin = UseJoystick
+                    ? JoystickMath.PressOrigin(screenPosition, joystickRest, joystickHasRest, config.joystickReuseDistance * JoystickRadiusPixels)
+                    : screenPosition;
                 joystickTilt = Vector2.zero;
+                joystickOutput = 0f;
             }
 
             if (!controlEnabled || !pressed)
             {
+                if (steering && UseJoystick)
+                {
+                    // The stick rests where it was used, so the thumb finds the same centre next time.
+                    joystickRest = joystickOrigin;
+                    joystickHasRest = true;
+                }
+
                 steering = false;
                 joystickTilt = Vector2.zero;
+                joystickOutput = 0f;
+                joystickVelocity = Vector2.zero; // letting go stops at once: no drift or overshoot
                 return;
             }
 
@@ -155,29 +195,24 @@ namespace EchoRun
         private void SteerWithJoystick(Vector2 screenPosition, float deltaTime)
         {
             float radius = Mathf.Max(1f, JoystickRadiusPixels);
-            Vector2 offset = screenPosition - joystickOrigin;
-            float length = offset.magnitude;
-            float slack = radius * Mathf.Max(1f, config.joystickFollowSlack);
-            if (length > slack)
-            {
-                // Only a thumb well past the rim drags the stick along, so the base stays put in normal play.
-                joystickOrigin = screenPosition - offset / length * slack;
-                offset = screenPosition - joystickOrigin;
-                length = slack;
-            }
 
-            // Anywhere past the rim is full tilt.
-            float tilt = Mathf.Min(1f, length / radius);
-            joystickTilt = length > 0f ? offset / length * tilt : Vector2.zero;
-            float dead = config.joystickDeadZone;
-            if (tilt <= dead)
+            // Floating base: only a thumb well past the rim drags it along, so it stays put in normal play.
+            joystickOrigin = JoystickMath.FollowThumb(joystickOrigin, screenPosition, radius * Mathf.Max(1f, config.joystickFollowSlack));
+            Vector2 offset = screenPosition - joystickOrigin;
+            joystickTilt = Vector2.ClampMagnitude(offset / radius, 1f);
+
+            Vector2 output = JoystickMath.Output(offset, radius, config.joystickStillSpot, config.joystickDeadZone,
+                config.joystickPrecisionSpeed, config.joystickOuterSaturation, config.joystickResponseExponent);
+            joystickOutput = output.magnitude;
+
+            // Light smoothing filters thumb jitter so small corrections stay small.
+            joystickVelocity = JoystickMath.Approach(joystickVelocity, output * config.joystickSpeed, config.joystickSmoothing, deltaTime);
+            if (joystickVelocity.sqrMagnitude < 1e-8f)
             {
                 return;
             }
 
-            float speed = config.joystickSpeed * (tilt - dead) / (1f - dead);
-            Vector2 next = Position + offset / length * (speed * deltaTime);
-            transform.position = arena.Clamp(next, Radius);
+            transform.position = arena.Clamp(Position + joystickVelocity * deltaTime, Radius);
         }
 
         private bool IsOverUI(Vector2 screenPosition)

@@ -14,6 +14,10 @@ namespace EchoRun
         private const string VibrationKey = "echorun.settings.vibration";
         private const string GlowKey = "echorun.settings.glow";
         private const string JoystickKey = "echorun.settings.joystick";
+        private const string JoystickSizeKey = "echorun.settings.joysticksize";
+
+        public const float MinJoystickSize = 0.5f;
+        public const float MaxJoystickSize = 2f;
 
         public const float DefaultSfxVolume = 0.8f;
         public const float DefaultMusicVolume = 0.6f;
@@ -24,6 +28,7 @@ namespace EchoRun
         private static bool vibration;
         private static bool glow;
         private static bool joystick;
+        private static float joystickSize;
 
         public static event Action Changed;
 
@@ -59,6 +64,19 @@ namespace EchoRun
             set { Load(); joystick = value; PlayerPrefs.SetInt(JoystickKey, value ? 1 : 0); Changed?.Invoke(); }
         }
 
+        /// <summary>Joystick size multiplier (0.5–2, 1 = default), from the STICK SIZE slider.</summary>
+        public static float JoystickSize
+        {
+            get { Load(); return joystickSize; }
+            set
+            {
+                Load();
+                joystickSize = Mathf.Clamp(value, MinJoystickSize, MaxJoystickSize);
+                PlayerPrefs.SetFloat(JoystickSizeKey, joystickSize);
+                Changed?.Invoke();
+            }
+        }
+
         public static void Save()
         {
             PlayerPrefs.Save();
@@ -84,6 +102,7 @@ namespace EchoRun
             vibration = PlayerPrefs.GetInt(VibrationKey, 1) == 1;
             glow = PlayerPrefs.GetInt(GlowKey, 1) == 1;
             joystick = PlayerPrefs.GetInt(JoystickKey, 0) == 1;
+            joystickSize = Mathf.Clamp(PlayerPrefs.GetFloat(JoystickSizeKey, 1f), MinJoystickSize, MaxJoystickSize);
         }
     }
 }

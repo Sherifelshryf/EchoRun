@@ -70,13 +70,30 @@ namespace EchoRun
 
         [Header("Joystick (Swarm, and Classic when the Joystick setting is on)")]
         [Tooltip("Speed at full tilt, world units per second.")]
-        [Min(0.1f)] public float joystickSpeed = 6.5f;
-        [Tooltip("Thumb travel for full tilt, as a fraction of the screen's short side.")]
-        [Range(0.03f, 0.3f)] public float joystickRadius = 0.14f;
+        [Min(0.1f)] public float joystickSpeed = 7f;
+        [Tooltip("Thumb travel for full tilt, in millimetres (same size under the thumb on every phone).")]
+        [Range(3f, 25f)] public float joystickRadiusMillimetres = 6.5f;
+        [Tooltip("Thumb travel as a fraction of the screen's short side when the screen doesn't report its DPI.")]
+        [Range(0.03f, 0.3f)] public float joystickRadius = 0.07f;
+        [Tooltip("Limits for the stick size, as fractions of the screen's short side.")]
+        [Range(0.02f, 0.3f)] public float joystickMinRadius = 0.05f;
+        [Range(0.03f, 0.4f)] public float joystickMaxRadius = 0.11f;
+        [Tooltip("Full speed is reached at this fraction of the radius, before the rim.")]
+        [Range(0.5f, 1f)] public float joystickOuterSaturation = 0.9f;
+        [Tooltip("Response curve: 1 = linear, higher = finer control at small tilts (full speed is unchanged).")]
+        [Range(1f, 3f)] public float joystickResponseExponent = 1.7f;
+        [Tooltip("Smoothing while steering, per second (0 = none). Filters thumb jitter; letting go still stops at once.")]
+        [Min(0f)] public float joystickSmoothing = 16f;
+        [Tooltip("A new touch within this many radii of where the stick last rested reuses that centre.")]
+        [Range(0f, 4f)] public float joystickReuseDistance = 1.5f;
         [Tooltip("The stick's base only slides after the thumb once it is this many radii from the centre (higher = base stays put).")]
-        [Range(1f, 4f)] public float joystickFollowSlack = 1.6f;
-        [Tooltip("Tilt below this fraction is ignored.")]
-        [Range(0f, 0.5f)] public float joystickDeadZone = 0.12f;
+        [Range(1f, 6f)] public float joystickFollowSlack = 2.5f;
+        [Tooltip("Precision zone: tilt up to this fraction of the radius moves slowly (up to joystickPrecisionSpeed).")]
+        [Range(0f, 0.6f)] public float joystickDeadZone = 0.2f;
+        [Tooltip("Speed at the edge of the precision zone, as a fraction of joystickSpeed.")]
+        [Range(0f, 0.6f)] public float joystickPrecisionSpeed = 0.18f;
+        [Tooltip("Tiny still spot at the centre (fraction of the radius) so a resting thumb doesn't drift.")]
+        [Range(0f, 0.2f)] public float joystickStillSpot = 0.03f;
 
         [Header("Swarm mode")]
         [Tooltip("Warning before a new echo appears at the run's start point (it is harmless meanwhile).")]

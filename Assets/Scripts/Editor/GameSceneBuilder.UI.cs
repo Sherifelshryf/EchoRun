@@ -82,6 +82,7 @@ namespace EchoRun.EditorTools
 
             // ------------------------------------------------ In-run HUD: a slim glass bar at the top.
             RectTransform hud = CreateRect("HUD", safeArea);
+            AddSubCanvas(hud, true);
             hud.anchorMin = new Vector2(0f, 1f);
             hud.anchorMax = new Vector2(1f, 1f);
             hud.pivot = new Vector2(0.5f, 1f);
@@ -143,6 +144,7 @@ namespace EchoRun.EditorTools
 
             // ------------------------------------------------ World-following texts: popups, orb names, echo label.
             RectTransform popupLayer = CreateRect("PopupLayer", safeArea);
+            AddSubCanvas(popupLayer, false);
             Stretch(popupLayer);
             var popups = new Text[PopupPoolSize];
             for (int i = 0; i < popups.Length; i++)
@@ -321,17 +323,23 @@ namespace EchoRun.EditorTools
             // ------------------------------------------------ Settings: volumes, vibration, glow.
             RectTransform settingsPanel = CreatePanel("SettingsPanel", safeArea, 0.86f);
             Text settingsTitle = CreateText("Title", settingsPanel, "SETTINGS", fonts.DisplayBlack, 80, TextAnchor.MiddleCenter, cyan);
-            PlaceCentered(settingsTitle.rectTransform, new Vector2(0.5f, 0.8f), new Vector2(1000f, 130f));
+            PlaceCentered(settingsTitle.rectTransform, new Vector2(0.5f, 0.835f), new Vector2(1000f, 130f));
             AddTextGlow(settingsTitle, cyan);
 
-            Slider sfxSlider = CreateSettingSlider(settingsPanel, 0.7f, "SOUND", "Effects volume", cyan, fonts, sprites, SettingsStore.DefaultSfxVolume);
-            Slider musicSlider = CreateSettingSlider(settingsPanel, 0.605f, "MUSIC", "Music volume", cyan, fonts, sprites, SettingsStore.DefaultMusicVolume);
-            NeonToggle vibration = CreateSettingToggle(settingsPanel, 0.51f, "VIBRATION", "Buzz on pickups, hits and power-ups", cyan, fonts, sprites);
-            NeonToggle glow = CreateSettingToggle(settingsPanel, 0.415f, "GLOW", "Neon bloom. Turn off to save battery", cyan, fonts, sprites);
-            NeonToggle joystick = CreateSettingToggle(settingsPanel, 0.32f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
+            Slider sfxSlider = CreateSettingSlider(settingsPanel, 0.74f, "SOUND", "Effects volume", cyan, fonts, sprites, 0f, 1f,
+                SettingsStore.DefaultSfxVolume);
+            Slider musicSlider = CreateSettingSlider(settingsPanel, 0.652f, "MUSIC", "Music volume", cyan, fonts, sprites, 0f, 1f,
+                SettingsStore.DefaultMusicVolume);
+            NeonToggle vibration = CreateSettingToggle(settingsPanel, 0.564f, "VIBRATION", "Buzz on pickups, hits and power-ups", cyan, fonts, sprites);
+            NeonToggle glow = CreateSettingToggle(settingsPanel, 0.476f, "GLOW", "Neon bloom. Turn off to save battery", cyan, fonts, sprites);
+            NeonToggle joystick = CreateSettingToggle(settingsPanel, 0.388f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
+            Slider stickSize = CreateSettingSlider(settingsPanel, 0.3f, "STICK SIZE", "Joystick size", cyan, fonts, sprites,
+                SettingsStore.MinJoystickSize, SettingsStore.MaxJoystickSize, 1f);
+            Text stickSizeValue = CreateText("Value", stickSize.transform.parent, "100%", fonts.Display, 30, TextAnchor.UpperLeft, cyan);
+            Place(stickSizeValue.rectTransform, new Vector2(0f, 0.12f), new Vector2(0.4f, 0.48f), new Vector2(250f, 0f), Vector2.zero);
 
             Button settingsDone = CreateNeonButton("DoneButton", settingsPanel, "DONE", cyan, config.backgroundColor, fonts, 56, sprites, true);
-            PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.19f), new Vector2(460f, 130f));
+            PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.175f), new Vector2(460f, 120f));
             settingsPanel.gameObject.SetActive(false);
 
             var settings = canvasGo.AddComponent<SettingsController>();
@@ -342,6 +350,8 @@ namespace EchoRun.EditorTools
                 ("vibrationToggle", vibration),
                 ("glowToggle", glow),
                 ("joystickToggle", joystick),
+                ("joystickSizeSlider", stickSize),
+                ("joystickSizeText", stickSizeValue),
                 ("doneButton", settingsDone),
                 ("menuGearButton", gear),
                 ("pauseSettingsButton", pauseSettings),
@@ -356,6 +366,10 @@ namespace EchoRun.EditorTools
 
             // Full-screen impact flash, on top of everything, never blocks input.
             RectTransform joystickRoot = CreateRect("Joystick", canvasGo.transform);
+            AddSubCanvas(joystickRoot, false);
+            var joystickGroup = joystickRoot.gameObject.AddComponent<CanvasGroup>();
+            joystickGroup.blocksRaycasts = false;
+            joystickGroup.interactable = false;
             PlaceCentered(joystickRoot, new Vector2(0.5f, 0.5f), new Vector2(200f, 200f));
             Image stickRing = CreateImage("Ring", joystickRoot, sprites.Ring, new Color(1f, 1f, 1f, 0.35f));
             Place(stickRing.rectTransform, Vector2.zero, Vector2.one, new Vector2(-6f, -6f), new Vector2(6f, 6f));
@@ -400,6 +414,8 @@ namespace EchoRun.EditorTools
                 ("echoCountText", echoCount),
                 ("joystickRoot", joystickRoot),
                 ("joystickKnob", stickKnob),
+                ("joystickRing", stickRing),
+                ("joystickGroup", joystickGroup),
                 ("settings", settings),
                 ("bestText", best),
                 ("newBestBadge", newBest.gameObject),
@@ -426,7 +442,7 @@ namespace EchoRun.EditorTools
 
         /// <summary>Settings row: glass card with a heading, a hint and a neon slider (0..1).</summary>
         private static Slider CreateSettingSlider(RectTransform parent, float y, string heading, string hint, Color accent, UiFonts fonts,
-            SpriteSet sprites, float initial)
+            SpriteSet sprites, float min, float max, float initial)
         {
             RectTransform card = CreateSettingCard(parent, y, heading, hint, fonts, sprites);
 
@@ -468,8 +484,8 @@ namespace EchoRun.EditorTools
             var navigation = slider.navigation;
             navigation.mode = Navigation.Mode.None;
             slider.navigation = navigation;
-            slider.minValue = 0f;
-            slider.maxValue = 1f;
+            slider.minValue = min;
+            slider.maxValue = max;
             slider.value = initial;
             return slider;
         }
@@ -527,7 +543,7 @@ namespace EchoRun.EditorTools
         private static RectTransform CreateSettingCard(RectTransform parent, float y, string heading, string hint, UiFonts fonts, SpriteSet sprites)
         {
             RectTransform card = CreateGlass("Card " + heading, parent, sprites);
-            PlaceCentered(card, new Vector2(0.5f, y), new Vector2(960f, 170f));
+            PlaceCentered(card, new Vector2(0.5f, y), new Vector2(960f, 156f));
             Text title = CreateText("Heading", card, heading, fonts.Display, 38, TextAnchor.LowerLeft, Color.white);
             Place(title.rectTransform, new Vector2(0f, 0.5f), new Vector2(0.6f, 0.9f), new Vector2(44f, 0f), Vector2.zero);
             Text text = CreateText("Hint", card, hint, fonts.Body, 26, TextAnchor.UpperLeft, Dim);
@@ -536,6 +552,19 @@ namespace EchoRun.EditorTools
         }
 
         // ---------------------------------------------------------------- UI building blocks
+
+        /// <summary>
+        /// Gives a UI part that changes every frame (moving popups and labels, the ticking HUD, the joystick) its own
+        /// nested canvas, so its changes don't make Unity rebuild the rest of the UI.
+        /// </summary>
+        private static void AddSubCanvas(RectTransform rect, bool receivesTaps)
+        {
+            rect.gameObject.AddComponent<Canvas>();
+            if (receivesTaps)
+            {
+                rect.gameObject.AddComponent<GraphicRaycaster>();
+            }
+        }
 
         /// <summary>Full-screen overlay with a dim background (a raycast target) that fades in when shown.</summary>
         private static RectTransform CreatePanel(string name, RectTransform parent, float dim)

@@ -22,6 +22,7 @@ namespace EchoRun.Tests
         private float savedMusic;
         private bool savedVibration;
         private bool savedGlow;
+        private float savedStickSize;
 
         // These tests change settings; later tests (and screenshots) must see the developer's settings again.
         [SetUp]
@@ -31,6 +32,7 @@ namespace EchoRun.Tests
             savedMusic = SettingsStore.MusicVolume;
             savedVibration = SettingsStore.Vibration;
             savedGlow = SettingsStore.Glow;
+            savedStickSize = SettingsStore.JoystickSize;
         }
 
         [TearDown]
@@ -40,6 +42,7 @@ namespace EchoRun.Tests
             SettingsStore.MusicVolume = savedMusic;
             SettingsStore.Vibration = savedVibration;
             SettingsStore.Glow = savedGlow;
+            SettingsStore.JoystickSize = savedStickSize;
             SettingsStore.Save();
         }
 
@@ -196,6 +199,17 @@ namespace EchoRun.Tests
             ButtonAt("GLOWToggle").onClick.Invoke();
             Assert.IsFalse(SettingsStore.Glow);
             Assert.IsFalse(game.GameCamera.GetUniversalAdditionalCameraData().renderPostProcessing, "glow off disables post-processing");
+
+            // STICK SIZE scales the joystick and shows a percentage.
+            SettingsStore.JoystickSize = 1f;
+            float normalRadius = game.Player.JoystickRadiusPixels;
+            Slider stickSize = GameObject.Find("STICK SIZESlider").GetComponent<Slider>();
+            stickSize.value = 1.5f;
+            Assert.AreEqual(1.5f, SettingsStore.JoystickSize, 1e-4f);
+            Assert.AreEqual(normalRadius * 1.5f, game.Player.JoystickRadiusPixels, 0.5f, "the stick grows with the setting");
+            StringAssert.Contains("150%", GameObject.Find("Card STICK SIZE/Value").GetComponent<Text>().text);
+            stickSize.value = 0.1f;
+            Assert.AreEqual(SettingsStore.MinJoystickSize, SettingsStore.JoystickSize, 1e-4f, "clamped to the minimum");
 
             ButtonAt("UI/SafeArea/SettingsPanel/DoneButton").onClick.Invoke();
             Assert.IsFalse(IsShown("UI/SafeArea/SettingsPanel"));

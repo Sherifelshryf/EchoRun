@@ -48,6 +48,10 @@ namespace EchoRun
         [Header("Joystick")]
         [SerializeField] private RectTransform joystickRoot;
         [SerializeField] private RectTransform joystickKnob;
+        [Tooltip("Ring of the stick; brightens and turns cyan at full speed (edge cue).")]
+        [SerializeField] private Image joystickRing;
+        [Tooltip("Fades the stick to a faint resting state between touches.")]
+        [SerializeField] private CanvasGroup joystickGroup;
         [SerializeField] private Button howToPlayButton;
         [SerializeField] private GameObject howToPlayPanel;
         [SerializeField] private Button howToPlayCloseButton;
@@ -220,7 +224,7 @@ namespace EchoRun
             if (seconds != shownSeconds)
             {
                 shownSeconds = seconds;
-                timeText.text = string.Format("{0}:{1:00}", seconds / 60, seconds % 60);
+                timeText.text = TextCache.Clock(seconds);
             }
 
             UpdateEchoCues();
@@ -279,7 +283,7 @@ namespace EchoRun
                 }
 
                 shownScore = shown;
-                scoreText.text = shown.ToString();
+                scoreText.text = TextCache.Number(shown);
             }
 
             scoreBump = Mathf.MoveTowards(scoreBump, 0f, dt * 5f);
@@ -303,7 +307,7 @@ namespace EchoRun
                 if (value != finalShown)
                 {
                     finalShown = value;
-                    finalScoreText.text = value.ToString();
+                    finalScoreText.text = TextCache.Number(value);
                 }
             }
 
@@ -315,6 +319,12 @@ namespace EchoRun
         }
 
         // The menu is hidden while How to Play is open, so its bright title and buttons don't show through.
+        private static Color WithAlpha(Color color, float alpha)
+        {
+            color.a = alpha;
+            return color;
+        }
+
         private void OpenHowToPlay()
         {
             menuPanel.SetActive(false);
@@ -558,7 +568,10 @@ namespace EchoRun
         private void UpdateJoystick()
         {
             PlayerController player = game.Player;
-            bool show = player.JoystickActive && game.State == RunState.Playing;
+            bool playing = game.State == RunState.Playing;
+            bool active = player.JoystickActive && playing;
+            bool resting = !active && playing && player.UseJoystick && player.JoystickHasRest;
+            bool show = active || resting;
             if (joystickRoot.gameObject.activeSelf != show)
             {
                 joystickRoot.gameObject.SetActive(show);
@@ -572,10 +585,14 @@ namespace EchoRun
             float scale = canvas.scaleFactor > 0f ? canvas.scaleFactor : 1f;
             float radius = player.JoystickRadiusPixels / scale;
             Camera uiCamera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            RectTransformUtility.ScreenPointToLocalPointInRectangle(joystickParent, player.JoystickOrigin, uiCamera, out Vector2 local);
+            Vector2 centre = active ? player.JoystickOrigin : player.JoystickRestOrigin;
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(joystickParent, centre, uiCamera, out Vector2 local);
             joystickRoot.anchoredPosition = local;
             joystickRoot.sizeDelta = new Vector2(radius * 2f, radius * 2f);
-            joystickKnob.anchoredPosition = player.JoystickTilt * radius;
+            joystickKnob.anchoredPosition = active ? player.JoystickTilt * radius : Vector2.zero;
+            joystickGroup.alpha = active ? 1f : 0.3f;
+            float full = Mathf.InverseLerp(0.9f, 1f, player.JoystickOutput);
+            joystickRing.color = Color.Lerp(new Color(1f, 1f, 1f, 0.3f + 0.25f * player.JoystickOutput), WithAlpha(game.Config.playerColor, 0.9f), full);
         }
     }
 }
