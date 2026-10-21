@@ -213,6 +213,21 @@ namespace EchoRun.Tests
             Assert.AreEqual(RunState.Paused, game.State);
             game.SendMessage("OnApplicationPause", false);
             Assert.AreEqual(RunState.Paused, game.State, "coming back keeps the pause menu up");
+
+            // Back closes the panel on top first: Settings over the pause menu closes, the run stays paused.
+            GameObject.Find("UI/SafeArea/PausePanel/SettingsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.IsTrue(GameObject.Find("UI/SafeArea/SettingsPanel").activeInHierarchy);
+            yield return Tap(keyboard.escapeKey);
+            Assert.IsFalse(GameObject.Find("UI/SafeArea/SettingsPanel").activeInHierarchy, "back closes Settings");
+            Assert.AreEqual(RunState.Paused, game.State, "and doesn't resume");
+
+            // On the game over screen, back goes to the menu once the panel is up.
+            game.Resume();
+            yield return WaitUntilOrFail(() => game.State == RunState.Playing, 4f, "play to continue");
+            game.EndRun();
+            yield return WaitUntilOrFail(() => GameObject.Find("UI/SafeArea/GameOverPanel").activeInHierarchy, 3f, "the game over panel");
+            yield return Tap(keyboard.escapeKey);
+            Assert.AreEqual(RunState.Menu, game.State, "back from game over goes to the menu");
         }
 
         [UnityTest]

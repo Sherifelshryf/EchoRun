@@ -4,7 +4,8 @@ namespace EchoRun
 {
     /// <summary>
     /// Fades a full-screen panel in and settles it from a slight zoom whenever it is shown (unscaled time, so it
-    /// also plays while paused). Hiding stays instant: panels are simply deactivated.
+    /// also plays while paused). Hiding stays instant: panels are simply deactivated. The zoom is relative to the
+    /// panel's LandscapeScale, if it has one.
     /// </summary>
     [RequireComponent(typeof(CanvasGroup))]
     public class PanelIntro : MonoBehaviour
@@ -13,6 +14,7 @@ namespace EchoRun
         [SerializeField] private float startScale = 1.06f;
 
         private CanvasGroup group;
+        private LandscapeScale landscape;
         private float age;
 
         private void OnEnable()
@@ -20,6 +22,7 @@ namespace EchoRun
             if (group == null)
             {
                 group = GetComponent<CanvasGroup>();
+                landscape = GetComponent<LandscapeScale>();
             }
 
             age = 0f;
@@ -41,7 +44,7 @@ namespace EchoRun
         {
             float eased = 1f - (1f - t) * (1f - t) * (1f - t);
             group.alpha = eased;
-            float s = Mathf.Lerp(startScale, 1f, eased);
+            float s = Mathf.Lerp(startScale, 1f, eased) * (landscape != null ? landscape.CurrentScale : 1f);
             transform.localScale = new Vector3(s, s, 1f);
         }
     }

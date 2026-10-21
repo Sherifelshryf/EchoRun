@@ -79,6 +79,7 @@ namespace EchoRun
         private float unlockAt = -1f;
         private float clock;
         private float lastPreviewAt = -1f;
+        private float previewedVolume = -1f;
         private readonly int[] playCounts = new int[System.Enum.GetValues(typeof(Sfx)).Length];
 
         /// <summary>Last effect played and how many have played (for tests; real output can't be checked in batch mode).</summary>
@@ -125,6 +126,7 @@ namespace EchoRun
             }
 
             game.PickupCollected += OnPickupCollected;
+            game.NewBestReached += OnNewBestReached;
             game.StateChanged += OnStateChanged;
             game.Collectibles.Spawned += OnSpawned;
             game.PowerUps.Activated += OnPowerUpActivated;
@@ -139,6 +141,7 @@ namespace EchoRun
             NeonButtonFx.Pressed += OnButtonPressed;
             SettingsStore.Changed += OnSettingsChanged;
             lastState = game.State;
+            previewedVolume = SettingsStore.SfxVolume;
         }
 
         private void OnDestroy()
@@ -149,6 +152,7 @@ namespace EchoRun
             if (game != null)
             {
                 game.PickupCollected -= OnPickupCollected;
+                game.NewBestReached -= OnNewBestReached;
                 game.StateChanged -= OnStateChanged;
                 game.Collectibles.Spawned -= OnSpawned;
                 game.PowerUps.Activated -= OnPowerUpActivated;
@@ -306,6 +310,11 @@ namespace EchoRun
             Play(Sfx.Cell, Mathf.Pow(2f, combo / 12f) * Random.Range(0.99f, 1.01f));
         }
 
+        private void OnNewBestReached()
+        {
+            Play(Sfx.NewBest, 1f, 0.7f);
+        }
+
         private void OnSpawned(Collectible pickup)
         {
             if (pickup.Type == CollectibleType.PowerUp)
@@ -385,10 +394,18 @@ namespace EchoRun
             Play(Sfx.Tap);
         }
 
-        // Dragging the sound slider previews the new volume.
+        // Dragging the sound slider previews the new volume (other settings, such as placing the stick, stay quiet).
         private void OnSettingsChanged()
         {
-            if (clock - lastPreviewAt > 0.12f && sources != null)
+            float volume = SettingsStore.SfxVolume;
+            if (Mathf.Approximately(volume, previewedVolume))
+            {
+                return;
+            }
+
+            bool first = previewedVolume < 0f;
+            previewedVolume = volume;
+            if (!first && clock - lastPreviewAt > 0.12f && sources != null)
             {
                 lastPreviewAt = clock;
                 Play(Sfx.Tap, 1.2f);

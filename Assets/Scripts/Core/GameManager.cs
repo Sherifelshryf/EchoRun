@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace EchoRun
 {
@@ -66,6 +65,8 @@ namespace EchoRun
         private float ignoreFocusLossUntil;
         private int displayRefreshRate = 60;
         private string appliedTheme;
+        private int bestAtRunStart;
+        private bool newBestAnnounced;
 
         public RunState State { get; private set; } = RunState.Menu;
 
@@ -137,6 +138,9 @@ namespace EchoRun
         /// <summary>Raised for every pickup that pays out: (pickup, collected by echo, points awarded after multipliers).</summary>
         public event Action<Collectible, bool, int> PickupCollected;
 
+        /// <summary>Raised once per run, the moment the score passes the best from before the run (if there was one).</summary>
+        public event Action NewBestReached;
+
         private void Awake()
         {
             if (config == null || arena == null || gameCamera == null || hud == null || player == null || echo == null || collectibles == null
@@ -195,20 +199,7 @@ namespace EchoRun
         // nothing tunnels. Cosmetic feedback runs last, every frame, on unscaled time.
         private void Update()
         {
-            // Escape on a keyboard; the Android back button arrives as Escape too.
-            Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-            {
-                if (State == RunState.Paused)
-                {
-                    Resume();
-                }
-                else
-                {
-                    Pause();
-                }
-            }
-
+            // The Android back button (Escape) is handled by HUDController, which knows which panel is on top.
             if (State == RunState.Resuming)
             {
                 ResumeCountdownRemaining -= Time.unscaledDeltaTime;
@@ -325,7 +316,7 @@ namespace EchoRun
             }
 
             int nearMisses = swarm.CheckNearMisses(player.Position, EchoHitDistance);
-            Score += nearMisses * config.swarmNearMissScore;
+            AddScore(nearMisses * config.swarmNearMissScore);
 
             collectibles.Tick(ElapsedTime, deltaTime, playerFrom, echoFrom);
             swarm.EnsureOrb(ElapsedTime);
@@ -371,7 +362,7 @@ namespace EchoRun
                 }
 
                 int orbPoints = config.swarmOrbScore * swarm.OnOrbCollected(ElapsedTime);
-                Score += orbPoints;
+                AddScore(orbPoints);
                 PickupCollected?.Invoke(collectible, byEcho, orbPoints);
                 return;
             }
@@ -384,13 +375,28 @@ namespace EchoRun
             }
 
             int points = collectibles.ScoreFor(collectible.Type) * PowerUps.ScoreMultiplier;
-            Score += points;
+            AddScore(points);
             if (collectible.Type == CollectibleType.EnergyCell)
             {
                 PowerUps.AddMeterCell();
             }
 
             PickupCollected?.Invoke(collectible, byEcho, points);
+        }
+
+        private void AddScore(int points)
+        {
+            if (points == 0)
+            {
+                return;
+            }
+
+            Score += points;
+            if (!newBestAnnounced && bestAtRunStart > 0 && Score > bestAtRunStart)
+            {
+                newBestAnnounced = true;
+                NewBestReached?.Invoke();
+            }
         }
 
         private void OnPowerUpActivated(PowerUpType type)
@@ -613,6 +619,8 @@ namespace EchoRun
             deathSlowMoRemaining = 0f;
             IsNewBest = false;
             BestScore = BestFor(Mode);
+            bestAtRunStart = BestScore;
+            newBestAnnounced = false;
             ElapsedTime = 0f;
             Score = 0;
             Time.timeScale = 1f;

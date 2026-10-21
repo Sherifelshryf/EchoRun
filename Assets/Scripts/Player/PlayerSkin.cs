@@ -22,9 +22,17 @@ namespace EchoRun
 
         private bool prism;
         private TrailStyle style;
+        private float headAlpha;
         private string appliedColor;
         private string appliedShape;
         private string appliedTrail;
+
+        // Reused every time the trail is recoloured (Prism does it every frame), so nothing is allocated.
+        private readonly Gradient gradient = new Gradient();
+        private readonly GradientColorKey[] plainColors = new GradientColorKey[2];
+        private readonly GradientAlphaKey[] plainAlphas = new GradientAlphaKey[3];
+        private readonly GradientColorKey[] rainbowColors = new GradientColorKey[5];
+        private readonly GradientAlphaKey[] rainbowAlphas = new GradientAlphaKey[3];
 
         private void OnEnable()
         {
@@ -59,6 +67,7 @@ namespace EchoRun
             }
 
             style = trailItem.Trail;
+            ConfigureTrail();
             SetColor(prism ? Color.HSVToRGB(0f, 0.65f, 1f) : color.Color);
         }
 
@@ -78,17 +87,17 @@ namespace EchoRun
             Color glowColor = color;
             glowColor.a = 0.35f;
             glow.color = glowColor;
-            ConfigureTrail(color);
+            TintTrail(color);
         }
 
-        private void ConfigureTrail(Color color)
+        // Shape of the trail for the equipped style (colours come from TintTrail).
+        private void ConfigureTrail()
         {
             float time = 0.2f;
             float width = diameter * 0.75f;
-            float headAlpha = 0.55f;
+            headAlpha = 0.55f;
             Material material = trailMaterial;
             bool sparkles = false;
-            var gradient = new Gradient();
             switch (style)
             {
                 case TrailStyle.Comet:
@@ -109,32 +118,42 @@ namespace EchoRun
                 case TrailStyle.Rainbow:
                     time = 0.45f;
                     width = diameter * 0.8f;
-                    gradient.SetKeys(
-                        new[]
-                        {
-                            new GradientColorKey(color, 0f), new GradientColorKey(new Color(1f, 0.35f, 0.5f), 0.25f),
-                            new GradientColorKey(new Color(1f, 0.85f, 0.3f), 0.5f), new GradientColorKey(new Color(0.4f, 1f, 0.5f), 0.75f),
-                            new GradientColorKey(new Color(0.3f, 0.6f, 1f), 1f),
-                        },
-                        new[] { new GradientAlphaKey(0.75f, 0f), new GradientAlphaKey(0.35f, 0.6f), new GradientAlphaKey(0f, 1f) });
                     break;
-            }
-
-            if (style != TrailStyle.Rainbow)
-            {
-                gradient.SetKeys(
-                    new[] { new GradientColorKey(color, 0f), new GradientColorKey(color, 1f) },
-                    new[] { new GradientAlphaKey(headAlpha, 0f), new GradientAlphaKey(headAlpha * 0.33f, 0.5f), new GradientAlphaKey(0f, 1f) });
             }
 
             trail.time = time;
             trail.widthMultiplier = width;
-            trail.colorGradient = gradient;
             trail.sharedMaterial = material;
             trail.textureMode = style == TrailStyle.Dotted ? LineTextureMode.Tile : LineTextureMode.Stretch;
-
             ParticleSystem.EmissionModule emission = sparkle.emission;
             emission.rateOverDistance = sparkles ? 9f : 0f;
+        }
+
+        private void TintTrail(Color color)
+        {
+            if (style == TrailStyle.Rainbow)
+            {
+                rainbowColors[0] = new GradientColorKey(color, 0f);
+                rainbowColors[1] = new GradientColorKey(new Color(1f, 0.35f, 0.5f), 0.25f);
+                rainbowColors[2] = new GradientColorKey(new Color(1f, 0.85f, 0.3f), 0.5f);
+                rainbowColors[3] = new GradientColorKey(new Color(0.4f, 1f, 0.5f), 0.75f);
+                rainbowColors[4] = new GradientColorKey(new Color(0.3f, 0.6f, 1f), 1f);
+                rainbowAlphas[0] = new GradientAlphaKey(0.75f, 0f);
+                rainbowAlphas[1] = new GradientAlphaKey(0.35f, 0.6f);
+                rainbowAlphas[2] = new GradientAlphaKey(0f, 1f);
+                gradient.SetKeys(rainbowColors, rainbowAlphas);
+            }
+            else
+            {
+                plainColors[0] = new GradientColorKey(color, 0f);
+                plainColors[1] = new GradientColorKey(color, 1f);
+                plainAlphas[0] = new GradientAlphaKey(headAlpha, 0f);
+                plainAlphas[1] = new GradientAlphaKey(headAlpha * 0.33f, 0.5f);
+                plainAlphas[2] = new GradientAlphaKey(0f, 1f);
+                gradient.SetKeys(plainColors, plainAlphas);
+            }
+
+            trail.colorGradient = gradient;
             ParticleSystem.MainModule main = sparkle.main;
             main.startColor = color;
         }

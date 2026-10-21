@@ -134,12 +134,13 @@ namespace EchoRun.Tests
             Assert.AreEqual(1, sound.TimesPlayed(Sfx.Ghost));
             Assert.AreEqual(1, sound.TimesPlayed(Sfx.ShieldGain));
 
-            // Death, then the new-best sting as the panel appears.
+            // Death, then the new-best sting as the panel appears (passing an earlier best mid-run plays one too).
+            int stings = sound.TimesPlayed(Sfx.NewBest);
             game.EndRun();
             Assert.AreEqual(1, sound.TimesPlayed(Sfx.Death));
             if (game.IsNewBest)
             {
-                yield return WaitUntilOrFail(() => sound.TimesPlayed(Sfx.NewBest) == 1, 2f, "the new best sting");
+                yield return WaitUntilOrFail(() => sound.TimesPlayed(Sfx.NewBest) == stings + 1, 2f, "the new best sting");
             }
 
             // Buttons tap.

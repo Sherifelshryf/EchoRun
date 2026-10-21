@@ -95,6 +95,28 @@ namespace EchoRun.Tests
         }
 
         [UnityTest]
+        public IEnumerator PrismColourDoesNotAllocateEveryFrame()
+        {
+            string profile = ProfileStore.Snapshot();
+            try
+            {
+                CosmeticItem prism = CosmeticCatalog.Get("color.prism");
+                ProfileStore.Grant(prism);
+                ProfileStore.Equip(prism);
+                var baseline = new int[2];
+                yield return Baseline(baseline);
+                yield return LoadGame();
+                game.StartRun();
+                yield return new WaitUntil(() => game.ElapsedTime > 1f);
+                yield return MeasureGame("Classic, Prism colour", baseline);
+            }
+            finally
+            {
+                ProfileStore.Restore(profile);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator SwarmWithManyEchoesDoesNotAllocateEveryFrame()
         {
             var baseline = new int[2];

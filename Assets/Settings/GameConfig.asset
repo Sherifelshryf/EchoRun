@@ -17,6 +17,7 @@ MonoBehaviour:
   maxHeightRatio: 2.2
   borderThickness: 0.08
   topReservedFraction: 0.13
+  landscapeTopReservedFraction: 0.15
   bottomReservedFraction: 0.04
   sideMarginFraction: 0.04
   playerRadius: 0.275

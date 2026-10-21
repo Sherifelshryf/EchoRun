@@ -54,6 +54,17 @@ namespace EchoRun.Tests
             }
         }
 
+        /// <summary>The pause button's touch area, in pixels of the render target, must be at least this big.</summary>
+        private void AssertPauseTouchTarget(float minPixels)
+        {
+            var corners = new Vector3[4];
+            ((RectTransform)GameObject.Find("UI/SafeArea/HUD/PauseButton/TouchArea").transform).GetWorldCorners(corners);
+            Vector2 min = cam.WorldToScreenPoint(corners[0]);
+            Vector2 max = cam.WorldToScreenPoint(corners[2]);
+            Assert.GreaterOrEqual(max.x - min.x, minPixels, "pause touch target width");
+            Assert.GreaterOrEqual(max.y - min.y, minPixels, "pause touch target height");
+        }
+
         private void Capture(string name)
         {
             Canvas.ForceUpdateCanvases();
@@ -98,6 +109,15 @@ namespace EchoRun.Tests
                 yield return new WaitForSecondsRealtime(0.4f);
                 Capture("00b_how_to_play");
                 GameObject.Find("HowToPlayPanel/CloseButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+
+                // The Swarm page of How to Play.
+                game.SetGameMode(GameMode.Swarm);
+                GameObject.Find("HowToPlayButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.4f);
+                Capture("00b2_how_to_play_swarm");
+                GameObject.Find("HowToPlayPanel/CloseButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                game.SetGameMode(GameMode.Classic);
                 yield return null;
 
                 GameObject.Find("UI/SafeArea/MenuPanel/SettingsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
@@ -213,9 +233,12 @@ namespace EchoRun.Tests
                 Capture("13_echo_ally");
                 Release(mouse.leftButton);
 
-                // Pause menu, then the countdown after Resume.
+                // 48 dp on a 1080-wide, 420 dpi phone is 126 px.
+                AssertPauseTouchTarget(126f);
+
+                // Pause menu (after its fade-in), then the countdown after Resume.
                 game.Pause();
-                yield return null;
+                yield return new WaitForSecondsRealtime(0.35f);
                 Capture("15_paused");
                 game.Resume();
                 yield return new WaitForSecondsRealtime(0.2f);
@@ -297,9 +320,35 @@ namespace EchoRun.Tests
                 }
 
                 Capture("21_swarm_play");
+                Assert.IsTrue(Object.FindAnyObjectByType<HudLayout>().IsLandscape, "one-row landscape HUD");
+                AssertPauseTouchTarget(126f);
                 Release(mouse.leftButton);
+
+                game.Pause();
+                yield return new WaitForSecondsRealtime(0.35f);
+                Capture("23_swarm_paused");
+                GameObject.Find("UI/SafeArea/PausePanel/SettingsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.35f);
+                Capture("24_swarm_settings");
+                GameObject.Find("UI/SafeArea/SettingsPanel/Tab CONTROLS").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                GameObject.Find("UI/SafeArea/SettingsPanel/ControlsTab/Card FIXED STICK/MoveButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.3f);
+                Capture("24b_swarm_stick_editor");
+                GameObject.Find("UI/StickEditorPanel/Controls/DoneButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                GameObject.Find("UI/SafeArea/SettingsPanel/DoneButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                game.Resume();
+                yield return new WaitForSecondsRealtime(0.3f);
+                Capture("25_swarm_resume_countdown");
+                float waitStart = Time.realtimeSinceStartup;
+                while (game.State != RunState.Playing)
+                {
+                    Assert.Less(Time.realtimeSinceStartup - waitStart, 5f, "timed out resuming");
+                    yield return null;
+                }
+
                 game.EndRun();
-                yield return new WaitForSecondsRealtime(1.2f);
+                // Panel delay + score count-up, so the final score has settled.
+                yield return new WaitForSecondsRealtime(1.8f);
                 Capture("22_swarm_caught");
                 game.ReturnToMenu();
             }

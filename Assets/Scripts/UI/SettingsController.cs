@@ -127,6 +127,24 @@ namespace EchoRun
             settingsPanel.SetActive(true);
         }
 
+        /// <summary>Android back: closes the stick editor (back to Settings), else Settings. False if neither is open.</summary>
+        public bool Back()
+        {
+            if (stickEditor.IsOpen)
+            {
+                stickEditor.Close();
+                return true;
+            }
+
+            if (!IsOpen)
+            {
+                return false;
+            }
+
+            Close();
+            return true;
+        }
+
         public void Close()
         {
             settingsPanel.SetActive(false);

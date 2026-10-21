@@ -7,7 +7,7 @@ namespace EchoRun
     /// <summary>
     /// Coins and achievements. Watches game events (pickups, power-ups, shields, Swarm echoes, near misses and
     /// combos), keeps progress stats in ProfileStore, awards achievement rewards (coins, and four exclusive looks)
-    /// the moment they are earned, and pays coins for each finished run (Classic: score / 10; Swarm: score x 2).
+    /// the moment they are earned, and pays coins for each finished run (Classic: score / 20; Swarm: the score).
     /// Owned and ticked by GameManager; it never changes gameplay.
     /// </summary>
     public class Progression

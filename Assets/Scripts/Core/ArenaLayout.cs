@@ -18,17 +18,26 @@ namespace EchoRun
         {
             return Compute(screenWidth, screenHeight, safeArea, config.arenaWidth,
                 config.minHeightRatio, config.maxHeightRatio,
-                config.topReservedFraction, config.bottomReservedFraction, config.sideMarginFraction, landscape);
+                config.topReservedFraction, config.bottomReservedFraction, config.sideMarginFraction, landscape,
+                config.landscapeTopReservedFraction);
         }
 
         /// <param name="arenaWidth">The arena's short side: its width in portrait, its height when <paramref name="landscape"/>.</param>
         /// <param name="landscape">Swarm: the arena lies on its side (fixed height, width adapts to the screen).</param>
+        /// <param name="landscapeTopReservedFraction">Top band used when the screen itself is landscape (the HUD bar is
+        /// larger there); negative keeps <paramref name="topReservedFraction"/>.</param>
         public static ArenaLayout Compute(float screenWidth, float screenHeight, Rect safeArea,
             float arenaWidth, float minHeightRatio, float maxHeightRatio,
-            float topReservedFraction, float bottomReservedFraction, float sideMarginFraction, bool landscape = false)
+            float topReservedFraction, float bottomReservedFraction, float sideMarginFraction, bool landscape = false,
+            float landscapeTopReservedFraction = -1f)
         {
             screenWidth = Mathf.Max(1f, screenWidth);
             screenHeight = Mathf.Max(1f, screenHeight);
+            if (landscapeTopReservedFraction >= 0f && screenWidth > screenHeight)
+            {
+                topReservedFraction = landscapeTopReservedFraction;
+            }
+
             if (maxHeightRatio < minHeightRatio)
             {
                 float swap = maxHeightRatio;

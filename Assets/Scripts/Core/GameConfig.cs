@@ -53,6 +53,8 @@ namespace EchoRun
         [Header("Screen reservations (fraction of screen size, inside the safe area)")]
         [Tooltip("Band at the top of the screen kept free for the HUD.")]
         [Range(0f, 0.4f)] public float topReservedFraction = 0.13f;
+        [Tooltip("Top band on a landscape screen (Swarm), where HudLayout draws the bar 1.5x larger in one row.")]
+        [Range(0f, 0.4f)] public float landscapeTopReservedFraction = 0.15f;
 
         [Range(0f, 0.4f)] public float bottomReservedFraction = 0.04f;
 

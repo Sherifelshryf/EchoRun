@@ -96,6 +96,35 @@ namespace EchoRun.Tests
         }
 
         [UnityTest]
+        public IEnumerator PassingTheBestMidRunIsAnnouncedOnce()
+        {
+            yield return LoadGame();
+            int savedBest = ProgressStore.GetBestScore(game.DifficultyIndex);
+            try
+            {
+                ProgressStore.SetBestScore(game.DifficultyIndex, game.Config.energyCellScore + 5);
+                int announced = 0;
+                game.NewBestReached += () => announced++;
+                game.EchoCollisionEnabled = false;
+                game.StartRun();
+                for (int i = 0; i < 3; i++)
+                {
+                    int before = game.Score;
+                    CollectCellNow();
+                    yield return WaitUntilOrFail(() => game.Score > before, 1f, "a cell");
+                    Assert.AreEqual(i == 0 ? 0 : 1, announced, "announced once, when the old best is passed");
+                }
+
+                yield return WaitUntilOrFail(() => game.Feedback.IsShowingPopup("NEW BEST!"), 1f, "the NEW BEST popup");
+            }
+            finally
+            {
+                ProgressStore.SetBestScore(game.DifficultyIndex, savedBest);
+                ProgressStore.Save();
+            }
+        }
+
+        [UnityTest]
         public IEnumerator ShopBuysEquipsAndDressesThePlayerAndArena()
         {
             yield return LoadGame();

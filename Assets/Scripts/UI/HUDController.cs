@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace EchoRun
@@ -55,6 +56,13 @@ namespace EchoRun
         [SerializeField] private Button howToPlayButton;
         [SerializeField] private GameObject howToPlayPanel;
         [SerializeField] private Button howToPlayCloseButton;
+        [Tooltip("How to Play has a page per mode; the selected mode's page is shown.")]
+        [SerializeField] private Text howToPlayTitle;
+        [SerializeField] private GameObject howToClassic;
+        [SerializeField] private GameObject howToSwarm;
+        [Tooltip("Line under the menu demo; describes the selected mode.")]
+        [SerializeField] private Text demoHint;
+        [SerializeField] [TextArea] private string swarmDemoHint = "Each echo replays your whole run from the start.";
 
         [Header("Pause")]
         [SerializeField] private Button pauseButton;
@@ -129,6 +137,9 @@ namespace EchoRun
         private RectTransform joystickParent;
         private int shownResumeCount = -1;
         private string[] resumeCountTexts;
+        private LandscapeScale resumeCountScale;
+        private string classicDemoHint;
+        private string classicHowToTitle;
 
         public void Initialize(GameManager gameManager, Camera cam)
         {
@@ -136,6 +147,7 @@ namespace EchoRun
             gameCamera = cam;
             canvas = GetComponent<Canvas>();
             labelParent = (RectTransform)echoLabel.transform.parent;
+            resumeCountScale = resumeCountdownText.GetComponent<LandscapeScale>();
 
             int maxCount = Mathf.CeilToInt(countdownSeconds);
             countdownTexts = new string[maxCount + 1];
@@ -187,6 +199,8 @@ namespace EchoRun
             ProfileStore.Changed += ShowCoins;
             ShowCoins();
             classicCause = gameOverCause.text;
+            classicDemoHint = demoHint.text;
+            classicHowToTitle = howToPlayTitle.text;
             joystickParent = (RectTransform)joystickRoot.parent;
             for (int i = 0; i < modeButtons.Length; i++)
             {
@@ -248,6 +262,13 @@ namespace EchoRun
             if (game == null)
             {
                 return;
+            }
+
+            // Escape on a keyboard; the Android back button arrives as Escape too.
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                HandleBack();
             }
 
             UpdateScore(Time.unscaledDeltaTime);
@@ -353,6 +374,70 @@ namespace EchoRun
             }
         }
 
+        /// <summary>
+        /// Android back: closes the panel on top first (stick editor, Settings, Shop, Achievements, How to Play), then
+        /// pauses or resumes a run, leaves the game over screen for the menu, and on the main menu sends the app to
+        /// the background like any Android app.
+        /// </summary>
+        public void HandleBack()
+        {
+            if (settings.Back())
+            {
+                return;
+            }
+
+            if (shop.IsOpen)
+            {
+                shop.Close();
+                return;
+            }
+
+            if (achievements.IsOpen)
+            {
+                achievements.Close();
+                return;
+            }
+
+            if (howToPlayPanel.activeSelf)
+            {
+                CloseHowToPlay();
+                return;
+            }
+
+            switch (game.State)
+            {
+                case RunState.Playing:
+                case RunState.Resuming:
+                    game.Pause();
+                    break;
+                case RunState.Paused:
+                    game.Resume();
+                    break;
+                case RunState.GameOver:
+                    // Only once the panel is up, so a back press during the impact can't skip the result.
+                    if (gameOverPanel.activeSelf)
+                    {
+                        game.ReturnToMenu();
+                    }
+
+                    break;
+                default:
+                    MoveAppToBack();
+                    break;
+            }
+        }
+
+        private static void MoveAppToBack()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (AndroidJavaObject activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+            {
+                activity.Call<bool>("moveTaskToBack", true);
+            }
+#endif
+        }
+
         // The menu is hidden while How to Play is open, so its bright title and buttons don't show through.
         private static Color WithAlpha(Color color, float alpha)
         {
@@ -362,6 +447,10 @@ namespace EchoRun
 
         private void OpenHowToPlay()
         {
+            bool swarm = game.Mode == GameMode.Swarm;
+            howToClassic.SetActive(!swarm);
+            howToSwarm.SetActive(swarm);
+            howToPlayTitle.text = swarm ? "SWARM MODE" : classicHowToTitle;
             menuPanel.SetActive(false);
             howToPlayPanel.SetActive(true);
         }
@@ -522,7 +611,7 @@ namespace EchoRun
                 intoSecond = 0f;
             }
 
-            float scale = Mathf.Lerp(1.35f, 1f, Mathf.Clamp01(intoSecond * 4f));
+            float scale = Mathf.Lerp(1.35f, 1f, Mathf.Clamp01(intoSecond * 4f)) * (resumeCountScale != null ? resumeCountScale.CurrentScale : 1f);
             resumeCountdownText.rectTransform.localScale = new Vector3(scale, scale, 1f);
         }
 
@@ -580,6 +669,7 @@ namespace EchoRun
 
             difficultyRow.SetActive(mode == GameMode.Classic);
             difficultyHint.text = mode == GameMode.Swarm ? swarmDescription : game.Config.GetDifficulty(game.DifficultyIndex).description;
+            demoHint.text = mode == GameMode.Swarm ? swarmDemoHint : classicDemoHint;
         }
 
         private void ShowCoins()

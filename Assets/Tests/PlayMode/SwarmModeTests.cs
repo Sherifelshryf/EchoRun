@@ -109,7 +109,7 @@ namespace EchoRun.Tests
             Vector2 n = SettingsStore.FixedStickPosition(true);
             Assert.Greater(n.x * Screen.width, game.Player.JoystickRadiusPixels - 1f);
 
-            GameObject.Find("UI/StickEditorPanel/DoneButton").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("UI/StickEditorPanel/Controls/DoneButton").GetComponent<Button>().onClick.Invoke();
             Assert.IsFalse(IsShown("UI/StickEditorPanel"));
             Assert.IsTrue(IsShown("UI/SafeArea/SettingsPanel"), "back to settings");
             Assert.IsFalse(game.Arena.Landscape, "back to portrait for the menu");
@@ -308,6 +308,9 @@ namespace EchoRun.Tests
             Assert.AreEqual(2, game.Swarm.Count);
             Assert.GreaterOrEqual(game.Swarm.EchoAt(1).Delay - echo.Delay, game.Config.swarmEchoMinGap - 1e-3f,
                 "a quick second orb queues its echo a gap behind the first");
+            // The second echo is queued: its warning (and tick) comes when the gap is up.
+            yield return WaitUntilOrFail(() => game.Swarm.EchoAt(1).Phase != EchoPhase.Hidden,
+                game.Config.swarmEchoMinGap + game.Config.swarmEchoWarnSeconds + 1f, "the second warning");
             Assert.AreEqual(2 + nearMisses, game.Sound.TimesPlayed(Sfx.Tick), "only the two Swarm warnings (and any near-miss ticks), no Classic countdown");
         }
 
@@ -349,7 +352,15 @@ namespace EchoRun.Tests
             Assert.AreEqual(GameMode.Swarm, game.Mode);
             Assert.IsFalse(IsShown("UI/SafeArea/MenuPanel/DifficultyRow"), "no difficulty for Swarm");
             StringAssert.Contains("echo", GameObject.Find("DifficultyHint").GetComponent<Text>().text);
+            StringAssert.Contains("whole run", GameObject.Find("DemoHint").GetComponent<Text>().text, "the demo line describes Swarm");
             Assert.AreEqual((int)GameMode.Swarm, ProgressStore.SelectedMode);
+
+            // How to Play explains the selected mode.
+            GameObject.Find("HowToPlayButton").GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(IsShown("UI/SafeArea/HowToPlayPanel/SwarmCards"));
+            Assert.IsFalse(IsShown("UI/SafeArea/HowToPlayPanel/ClassicCards"));
+            Assert.AreEqual("SWARM MODE", GameObject.Find("HowToPlayPanel/Title").GetComponent<Text>().text);
+            GameObject.Find("HowToPlayPanel/CloseButton").GetComponent<Button>().onClick.Invoke();
 
             yield return LoadGame();
             Assert.AreEqual(GameMode.Swarm, game.Mode, "remembered after reload");

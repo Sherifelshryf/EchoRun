@@ -159,6 +159,7 @@ namespace EchoRun.EditorTools
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             GameConfig config = LoadOrCreateConfig();
+            ApplyAppIcon(config);
             SpriteSet sprites = GenerateSprites();
             SetRepeat(sprites.TrailDots);
             Materials materials = LoadOrCreateMaterials(sprites);
@@ -253,6 +254,10 @@ namespace EchoRun.EditorTools
             // Smaller Android download: strip unused managed code and compile IL2CPP for size.
             PlayerSettings.SetManagedStrippingLevel(NamedBuildTarget.Android, ManagedStrippingLevel.Medium);
             PlayerSettings.SetIl2CppCodeGeneration(NamedBuildTarget.Android, Il2CppCodeGeneration.OptimizeSize);
+
+            // Unity 6 lets every plan turn off the "Made with Unity" splash, so the game opens straight into its menu.
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
 
             // Snappier sound: a 512-sample DSP buffer ("Good latency") instead of 1024 ("Best performance").
             SetSerialized("ProjectSettings/AudioManager.asset", ("m_RequestedDSPBufferSize", 512f), ("m_DSPBufferSize", 512f));
@@ -1069,7 +1074,9 @@ namespace EchoRun.EditorTools
             bloom.scatter.Override(0.68f);
             bloom.highQualityFiltering.Override(false);
             bloom.downscale.Override(BloomDownscaleMode.Quarter);
-            bloom.maxIterations.Override(5);
+            // Dual blur and four iterations: Unity's recommended cheaper bloom for mobile GPUs.
+            bloom.filter.Override(BloomFilterMode.Dual);
+            bloom.maxIterations.Override(4);
 
             Vignette vignette = GetOrAddOverride<Vignette>(profile);
             vignette.color.Override(Color.black);

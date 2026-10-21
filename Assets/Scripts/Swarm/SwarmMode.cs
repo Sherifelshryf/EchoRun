@@ -22,6 +22,7 @@ namespace EchoRun
         private EchoPlayback[] pool;
         private Vector2[] previous;
         private bool[] wasActive;
+        private bool[] warned;
         private bool[] cleared;
         private bool[] nearMissArmed;
         private int count;
@@ -54,8 +55,11 @@ namespace EchoRun
             return Combo <= 1 ? 0f : Mathf.Clamp01(1f - (runTime - lastOrbTime) / config.swarmComboWindow);
         }
 
-        /// <summary>Echoes added this run (warning or active).</summary>
+        /// <summary>Echoes added this run (queued, warning or active).</summary>
         public int Count => count;
+
+        /// <summary>Where the echo that caught the player was (valid after HitsPlayer returned true).</summary>
+        public Vector2 CatcherPosition { get; private set; }
 
         public int ActiveCount { get; private set; }
 
@@ -72,6 +76,7 @@ namespace EchoRun
             pool = new EchoPlayback[size];
             previous = new Vector2[size];
             wasActive = new bool[size];
+            warned = new bool[size];
             cleared = new bool[size];
             nearMissArmed = new bool[size];
             for (int i = 0; i < size; i++)
@@ -90,6 +95,7 @@ namespace EchoRun
             {
                 pool[i].ResetEcho();
                 wasActive[i] = false;
+                warned[i] = false;
                 cleared[i] = false;
                 nearMissArmed[i] = false;
             }
@@ -115,7 +121,6 @@ namespace EchoRun
                 // Queued behind the previous echo if it is still close: its warning starts once the gap is up.
                 lastEchoDelay = Mathf.Max(runTime + config.swarmEchoWarnSeconds, lastEchoDelay + config.swarmEchoMinGap);
                 echo.SetDelay(lastEchoDelay, config.swarmEchoWarnSeconds, runTime);
-                EchoSpawned?.Invoke(echo);
             }
 
             Combo = runTime - lastOrbTime <= config.swarmComboWindow ? Mathf.Min(Combo + 1, config.swarmMaxCombo) : 1;
@@ -219,6 +224,13 @@ namespace EchoRun
                 EchoPlayback echo = pool[i];
                 previous[i] = echo.Position;
                 echo.Tick(runTime, deltaTime, false);
+                // Cues follow the echo's own warning (a queued echo starts it a while after its orb).
+                if (!warned[i] && echo.Phase != EchoPhase.Hidden)
+                {
+                    warned[i] = true;
+                    EchoSpawned?.Invoke(echo);
+                }
+
                 bool active = echo.IsDangerous;
                 if (active)
                 {
@@ -257,6 +269,7 @@ namespace EchoRun
             {
                 if (!cleared[i] && pool[i].IsDangerous && CollisionMath.MovingWithin(playerFrom, playerTo, previous[i], pool[i].Position, hitDistance))
                 {
+                    CatcherPosition = pool[i].Position;
                     return true;
                 }
             }

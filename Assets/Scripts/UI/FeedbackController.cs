@@ -41,6 +41,7 @@ namespace EchoRun
         private float[] burstTo;
         private Color[] burstColor;
         private float[] popupAge;
+        private float[] popupHalfWidth;
         private Vector2[] popupWorld;
         private Color[] popupColor;
         private float flashAge = float.MaxValue;
@@ -69,10 +70,12 @@ namespace EchoRun
             burstTo = new float[bursts.Length];
             burstColor = new Color[bursts.Length];
             popupAge = new float[popups.Length];
+            popupHalfWidth = new float[popups.Length];
             popupWorld = new Vector2[popups.Length];
             popupColor = new Color[popups.Length];
 
             game.PickupCollected += OnPickupCollected;
+            game.NewBestReached += OnNewBestReached;
             game.Collectibles.Spawned += OnSpawned;
             game.StateChanged += OnStateChanged;
             game.PowerUps.ShieldGained += OnShieldGained;
@@ -96,6 +99,7 @@ namespace EchoRun
             if (game != null)
             {
                 game.PickupCollected -= OnPickupCollected;
+                game.NewBestReached -= OnNewBestReached;
                 game.Collectibles.Spawned -= OnSpawned;
                 game.StateChanged -= OnStateChanged;
                 game.PowerUps.ShieldGained -= OnShieldGained;
@@ -197,7 +201,8 @@ namespace EchoRun
                 popupAge[i] += unscaledDeltaTime;
                 float t = Mathf.Clamp01(popupAge[i] / popupDuration);
                 Vector2 world = popupWorld[i] + Vector2.up * (popupRise * (1f - (1f - t) * (1f - t)));
-                popups[i].rectTransform.anchoredPosition = ToLayer(world);
+                popups[i].rectTransform.anchoredPosition = KeepOnScreen(ToLayer(world), popupHalfWidth[i],
+                    popups[i].rectTransform.rect.height * 0.5f);
                 Color c = popupColor[i];
                 c.a = t < 0.6f ? 1f : 1f - (t - 0.6f) / 0.4f;
                 popups[i].color = c;
@@ -253,6 +258,16 @@ namespace EchoRun
             }
 
             return text;
+        }
+
+        // Passing your best mid-run: a gold flourish on the orb, so the moment doesn't wait for game over.
+        private void OnNewBestReached()
+        {
+            Color gold = game.Config.energyCellColor;
+            Burst(game.Player.Position, gold, 0.3f, 2.2f, 0.6f);
+            Sparkle(game.Player.Position, gold, 26, 1.3f);
+            Popup(game.Player.Position + Vector2.up * 0.9f, "NEW BEST!", gold);
+            Haptics.Play(HapticKind.Medium);
         }
 
         private void OnSpawned(Collectible pickup)
@@ -414,6 +429,15 @@ namespace EchoRun
             }
         }
 
+        // A popup near a screen edge (by the stick, say) slides in just far enough to be read in full.
+        private Vector2 KeepOnScreen(Vector2 local, float halfWidth, float halfHeight)
+        {
+            Rect r = popupLayer.rect;
+            local.x = Mathf.Clamp(local.x, r.xMin + halfWidth, Mathf.Max(r.xMin + halfWidth, r.xMax - halfWidth));
+            local.y = Mathf.Clamp(local.y, r.yMin + halfHeight, Mathf.Max(r.yMin + halfHeight, r.yMax - halfHeight));
+            return local;
+        }
+
         private Vector2 ToLayer(Vector2 world)
         {
             Vector3 screen = gameCamera.WorldToScreenPoint(new Vector3(world.x, world.y, 0f));
@@ -434,10 +458,12 @@ namespace EchoRun
 
             if (state == RunState.GameOver)
             {
+                // In Swarm the Classic echo is hidden: the burst goes to the echo that caught the player.
+                Vector2 catcher = game.Mode == GameMode.Swarm ? game.Swarm.CatcherPosition : game.Echo.Position;
                 Burst(game.Player.Position, Color.white, 0.2f, 2.6f, 0.6f);
-                Burst(game.Echo.Position, game.Config.echoColor, 0.2f, 2.0f, 0.6f);
+                Burst(catcher, game.Config.echoColor, 0.2f, 2.0f, 0.6f);
                 Sparkle(game.Player.Position, game.Config.playerColor, 36, 1.6f);
-                Sparkle(game.Echo.Position, game.Config.echoColor, 28, 1.3f);
+                Sparkle(catcher, game.Config.echoColor, 28, 1.3f);
                 ambience.Ripple(game.Player.Position, game.Config.resonanceSparkColor);
                 Shake(deathShake, deathShakeSeconds);
                 Haptics.Play(HapticKind.Heavy);
@@ -481,6 +507,7 @@ namespace EchoRun
             popups[slot].text = text;
             popups[slot].color = color;
             popups[slot].gameObject.SetActive(true);
+            popupHalfWidth[slot] = Mathf.Min(popups[slot].preferredWidth, popups[slot].rectTransform.rect.width) * 0.5f + 12f;
             popupAge[slot] = 0f;
             popupWorld[slot] = world;
             popupColor[slot] = color;

@@ -101,14 +101,17 @@ namespace EchoRun.EditorTools
             Place(time.rectTransform, new Vector2(0.58f, 0.45f), new Vector2(1f, 1f), Vector2.zero, new Vector2(-34f, 0f));
 
             Button pauseButton = CreateNeonButton("PauseButton", hud, "", cyan, config.backgroundColor, fonts, 30, sprites, false);
-            PlaceCentered((RectTransform)pauseButton.transform, new Vector2(0.5f, 0.69f), new Vector2(104f, 86f));
+            PlaceCentered((RectTransform)pauseButton.transform, new Vector2(0.5f, 0.69f), new Vector2(120f, 100f));
             for (int i = 0; i < 2; i++)
             {
                 Image pauseBar = CreateImage("Bar " + i, pauseButton.transform, sprites.RoundRect, cyan);
                 pauseBar.pixelsPerUnitMultiplier = 6f;
-                PlaceCentered(pauseBar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(13f, 40f));
-                pauseBar.rectTransform.anchoredPosition = new Vector2(i == 0 ? -12f : 12f, 0f);
+                PlaceCentered(pauseBar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(16f, 46f));
+                pauseBar.rectTransform.anchoredPosition = new Vector2(i == 0 ? -14f : 14f, 0f);
             }
+
+            // Invisible margin around the icon: a touch target of at least 48 dp in both orientations.
+            AddTouchArea((RectTransform)pauseButton.transform, new Vector2(17f, 25f));
 
             // Row 2: shield meter (left) and the active power-up (right).
             Color shieldColor = config.GetPowerUp(PowerUpType.Shield).color;
@@ -155,6 +158,8 @@ namespace EchoRun.EditorTools
             RectTransform popupLayer = CreateRect("PopupLayer", safeArea);
             AddSubCanvas(popupLayer, false);
             Stretch(popupLayer);
+            // Popups are placed from screen points, so in landscape the layer grows but still covers the screen.
+            AddLandscapeScale(popupLayer, 1.4f, LandscapeFit.Both);
             var popups = new Text[PopupPoolSize];
             for (int i = 0; i < popups.Length; i++)
             {
@@ -193,6 +198,7 @@ namespace EchoRun.EditorTools
 
             Text demoHint = CreateText("DemoHint", menu, "Your echo replays your exact path " + delay + " s later. Don't touch it.",
                 fonts.Body, 30, TextAnchor.MiddleCenter, Dim);
+            AddTextShadow(demoHint);
             PlaceCentered(demoHint.rectTransform, new Vector2(0.5f, 0.522f), new Vector2(960f, 56f));
 
             // Mode selector: CLASSIC / SWARM (GameMode order).
@@ -267,16 +273,34 @@ namespace EchoRun.EditorTools
             PlaceCentered(howTitle.rectTransform, new Vector2(0.5f, 0.84f), new Vector2(1000f, 120f));
             AddTextGlow(howTitle, cyan);
 
+            // One page per mode; HUDController shows the one for the selected mode.
             Color shield = config.GetPowerUp(PowerUpType.Shield).color;
-            CreateInfoCard(howTo, 0.735f, sprites.Orb, cyan, "YOU", "Drag anywhere. The orb follows your finger.", fonts, sprites);
-            CreateInfoCard(howTo, 0.635f, sprites.Ring, echoText, "YOUR ECHO",
+            RectTransform classicCards = CreateRect("ClassicCards", howTo);
+            Stretch(classicCards);
+            CreateInfoCard(classicCards, 0.735f, sprites.Orb, cyan, "YOU", "Drag anywhere. The orb follows your finger.", fonts, sprites);
+            CreateInfoCard(classicCards, 0.635f, sprites.Ring, echoText, "YOUR ECHO",
                 "Replays your exact route " + delay + " s later. Touching it ends the run.", fonts, sprites);
-            CreateInfoCard(howTo, 0.535f, sprites.Hex, config.energyCellColor, "ENERGY  +" + config.energyCellScore,
+            CreateInfoCard(classicCards, 0.535f, sprites.Hex, config.energyCellColor, "ENERGY  +" + config.energyCellScore,
                 "Collect gold cells. They also charge your shield meter.", fonts, sprites);
-            CreateInfoCard(howTo, 0.435f, sprites.Star, config.resonanceSparkColor, "SPARK  +" + config.resonanceSparkScore,
+            CreateInfoCard(classicCards, 0.435f, sprites.Star, config.resonanceSparkColor, "SPARK  +" + config.resonanceSparkScore,
                 "Lands on your route. Only your echo can collect it.", fonts, sprites);
-            CreateInfoCard(howTo, 0.335f, sprites.Badge, shield, "POWER-UPS",
+            CreateInfoCard(classicCards, 0.335f, sprites.Badge, shield, "POWER-UPS",
                 "Diamond orbs with special powers. A new one unlocks after each run.", fonts, sprites);
+
+            RectTransform swarmCards = CreateRect("SwarmCards", howTo);
+            Stretch(swarmCards);
+            CreateInfoCard(swarmCards, 0.735f, sprites.Orb, cyan, "YOU", "Put your thumb down anywhere and tilt the stick to steer.",
+                fonts, sprites);
+            CreateInfoCard(swarmCards, 0.635f, sprites.Ring, echoText, "YOUR ECHOES",
+                "Every orb adds one. Each replays your whole run from the start.", fonts, sprites);
+            CreateInfoCard(swarmCards, 0.535f, sprites.Hex, config.energyCellColor, "ORB  +" + config.swarmOrbScore,
+                "Grab the next within " + config.swarmComboWindow.ToString("0.#") + " s for a combo, up to x" + config.swarmMaxCombo + ".",
+                fonts, sprites);
+            CreateInfoCard(swarmCards, 0.435f, sprites.Ring, Color.white, "CLOSE CALL  +" + config.swarmNearMissScore,
+                "Brush past an echo without touching it.", fonts, sprites);
+            CreateInfoCard(swarmCards, 0.335f, sprites.Badge, Color.white, "CLEAR ORB",
+                "A rare white orb. It removes your oldest echo.", fonts, sprites);
+            swarmCards.gameObject.SetActive(false);
 
             Button howToClose = CreateNeonButton("CloseButton", howTo, "GOT IT", cyan, config.backgroundColor, fonts, 54, sprites, true);
             PlaceCentered((RectTransform)howToClose.transform, new Vector2(0.5f, 0.2f), new Vector2(460f, 130f));
@@ -326,6 +350,7 @@ namespace EchoRun.EditorTools
 
             Button toMenu = CreateNeonButton("MenuButton", gameOver, "MENU", SoftWhite, config.backgroundColor, fonts, 40, sprites, false);
             PlaceCentered((RectTransform)toMenu.transform, new Vector2(0.5f, 0.15f), new Vector2(380f, 100f));
+            AddLandscapeScale(gameOver, 1.2f, LandscapeFit.None, new Vector2(0f, 20f));
             gameOver.gameObject.SetActive(false);
 
             // ------------------------------------------------ Pause menu (its dim background blocks steering presses).
@@ -347,6 +372,7 @@ namespace EchoRun.EditorTools
 
             Button pauseMenu = CreateNeonButton("MenuButton", pause, "MENU", SoftWhite, config.backgroundColor, fonts, 44, sprites, false);
             PlaceCentered((RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.24f), new Vector2(420f, 106f));
+            AddLandscapeScale(pause, 1.45f, LandscapeFit.None);
             pause.gameObject.SetActive(false);
 
             // ------------------------------------------------ Settings: GENERAL and CONTROLS tabs.
@@ -396,6 +422,9 @@ namespace EchoRun.EditorTools
 
             Button settingsDone = CreateNeonButton("DoneButton", settingsPanel, "DONE", cyan, config.backgroundColor, fonts, 56, sprites, true);
             PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.2f), new Vector2(460f, 120f));
+            // Opened from the pause menu, Settings can appear in landscape; its content fills most of the height, so it
+            // moves down to clear the HUD bar.
+            AddLandscapeScale(settingsPanel, 1.2f, LandscapeFit.None, new Vector2(0f, -130f));
             settingsPanel.gameObject.SetActive(false);
 
             StickEditor stickEditor = CreateStickEditor(canvasGo.transform, config, fonts, sprites);
@@ -442,12 +471,24 @@ namespace EchoRun.EditorTools
             Text resumeCount = CreateText("ResumeCountdown", safeArea, "3", fonts.DisplayBlack, 260, TextAnchor.MiddleCenter, cyan);
             PlaceCentered(resumeCount.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(600f, 400f));
             AddTextGlow(resumeCount, cyan);
+            AddLandscapeScale(resumeCount.rectTransform, 1.45f, LandscapeFit.None);
             resumeCount.gameObject.SetActive(false);
+
+            // Swarm (landscape): the bar grows 1.5x as one row; the FPS readout follows its bottom edge.
+            var hudLayout = hud.gameObject.AddComponent<HudLayout>();
+            SetReferences(hudLayout,
+                ("score", score.rectTransform),
+                ("time", time.rectTransform),
+                ("pauseButton", (RectTransform)pauseButton.transform),
+                ("belowBar", fpsText.rectTransform));
+            SetArray(hudLayout, "leftItems", new Object[] { meter, echoCount.rectTransform });
+            SetArray(hudLayout, "rightItems", new Object[] { active, combo });
 
             // Full-screen impact flash, on top of everything, never blocks input.
             ShopController shop = CreateShop(safeArea, menu, shopButton, config, fonts, sprites);
             AchievementsController achievementsScreen = CreateAchievements(safeArea, menu, achievementsButton, config, fonts, sprites);
             ToastView toast = CreateToast(safeArea, config, fonts, sprites);
+            AddLandscapeScale((RectTransform)toast.transform, 1.3f, LandscapeFit.None);
 
             RectTransform joystickRoot = CreateRect("Joystick", canvasGo.transform);
             AddSubCanvas(joystickRoot, false);
@@ -487,6 +528,10 @@ namespace EchoRun.EditorTools
                 ("howToPlayButton", howToPlay),
                 ("howToPlayPanel", howTo.gameObject),
                 ("howToPlayCloseButton", howToClose),
+                ("howToPlayTitle", howTitle),
+                ("howToClassic", classicCards.gameObject),
+                ("howToSwarm", swarmCards.gameObject),
+                ("demoHint", demoHint),
                 ("gameOverPanel", gameOver.gameObject),
                 ("finalScoreText", finalScore),
                 ("restartButton", restart),
@@ -902,7 +947,8 @@ namespace EchoRun.EditorTools
             root.anchorMax = new Vector2(0.5f, 1f);
             root.pivot = new Vector2(0.5f, 1f);
             root.sizeDelta = new Vector2(920f, 140f);
-            root.anchoredPosition = new Vector2(0f, -230f);
+            // Under the HUD bar in both orientations (the landscape bar is 240 units tall).
+            root.anchoredPosition = new Vector2(0f, -252f);
             var group = root.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             group.interactable = false;
@@ -962,11 +1008,17 @@ namespace EchoRun.EditorTools
             Image knob = CreateImage("Knob", stick, sprites.Orb, new Color(1f, 1f, 1f, 0.7f));
             Place(knob.rectTransform, new Vector2(0.29f, 0.29f), new Vector2(0.71f, 0.71f), Vector2.zero, Vector2.zero);
 
-            Text hint = CreateText("Hint", root, "Drag the stick to where your thumb rests", fonts.BodyBold, 36, TextAnchor.MiddleCenter, Color.white);
+            // The controls grow in landscape (Swarm) and move down clear of the HUD bar; the stick preview keeps its
+            // true size because it sits outside this group.
+            RectTransform controls = CreateRect("Controls", root);
+            Stretch(controls);
+            AddLandscapeScale(controls, 1.4f, LandscapeFit.Both, new Vector2(0f, -250f));
+
+            Text hint = CreateText("Hint", controls, "Drag the stick to where your thumb rests", fonts.BodyBold, 36, TextAnchor.MiddleCenter, Color.white);
             PlaceCentered(hint.rectTransform, new Vector2(0.5f, 0.93f), new Vector2(1000f, 60f));
             AddTextShadow(hint);
 
-            RectTransform tabs = CreateRect("Tabs", root);
+            RectTransform tabs = CreateRect("Tabs", controls);
             Stretch(tabs);
             Button classic = CreateNeonButton("Tab CLASSIC", tabs, "CLASSIC", cyan, config.backgroundColor, fonts, 32, sprites, false);
             PlaceCentered((RectTransform)classic.transform, new Vector2(0.5f, 0.865f), new Vector2(280f, 80f));
@@ -975,10 +1027,10 @@ namespace EchoRun.EditorTools
             PlaceCentered((RectTransform)swarm.transform, new Vector2(0.5f, 0.865f), new Vector2(280f, 80f));
             ((RectTransform)swarm.transform).anchoredPosition = new Vector2(155f, 0f);
 
-            Button reset = CreateNeonButton("ResetButton", root, "RESET", SoftWhite, config.backgroundColor, fonts, 32, sprites, false);
+            Button reset = CreateNeonButton("ResetButton", controls, "RESET", SoftWhite, config.backgroundColor, fonts, 32, sprites, false);
             PlaceCentered((RectTransform)reset.transform, new Vector2(0.5f, 0.79f), new Vector2(240f, 80f));
             ((RectTransform)reset.transform).anchoredPosition = new Vector2(-135f, 0f);
-            Button done = CreateNeonButton("DoneButton", root, "DONE", cyan, config.backgroundColor, fonts, 36, sprites, true);
+            Button done = CreateNeonButton("DoneButton", controls, "DONE", cyan, config.backgroundColor, fonts, 36, sprites, true);
             PlaceCentered((RectTransform)done.transform, new Vector2(0.5f, 0.79f), new Vector2(240f, 80f));
             ((RectTransform)done.transform).anchoredPosition = new Vector2(135f, 0f);
 
@@ -1071,6 +1123,26 @@ namespace EchoRun.EditorTools
             }
         }
 
+        /// <summary>Invisible raycast margin around a small button (taps bubble up to the button).</summary>
+        private static void AddTouchArea(RectTransform button, Vector2 margin)
+        {
+            RectTransform area = CreateRect("TouchArea", button);
+            Place(area, Vector2.zero, Vector2.one, -margin, margin);
+            area.gameObject.AddComponent<TouchArea>().raycastTarget = true;
+            area.SetAsFirstSibling();
+        }
+
+        /// <summary>Scales a UI part up on landscape screens (see LandscapeScale).</summary>
+        private static void AddLandscapeScale(RectTransform rect, float scale, LandscapeFit fit, Vector2 offset = default)
+        {
+            var landscape = rect.gameObject.AddComponent<LandscapeScale>();
+            var serialized = new SerializedObject(landscape);
+            serialized.FindProperty("landscapeScale").floatValue = scale;
+            serialized.FindProperty("fit").enumValueIndex = (int)fit;
+            serialized.FindProperty("landscapeOffset").vector2Value = offset;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         /// <summary>Full-screen overlay with a dim background (a raycast target) that fades in when shown.</summary>
         private static RectTransform CreatePanel(string name, RectTransform parent, float dim)
         {
@@ -1125,6 +1197,12 @@ namespace EchoRun.EditorTools
             Text text = CreateText("Label", rect, label, fontSize >= 50 ? fonts.DisplayBlack : fonts.Display, fontSize,
                 TextAnchor.MiddleCenter, accent);
             Stretch(text.rectTransform);
+
+            if (breathe)
+            {
+                // A breathing button changes colour every frame; its own canvas keeps that from rebuilding its panel.
+                AddSubCanvas(rect, true);
+            }
 
             var fx = rect.gameObject.AddComponent<NeonButtonFx>();
             var serialized = new SerializedObject(fx);
@@ -1195,6 +1273,8 @@ namespace EchoRun.EditorTools
         private static MenuDemo CreateMenuDemo(RectTransform parent, GameConfig config, UiFonts fonts, SpriteSet sprites)
         {
             RectTransform area = CreateRect("MenuDemo", parent);
+            // Moves every frame: its own canvas keeps the rest of the menu from being rebuilt each frame.
+            AddSubCanvas(area, false);
             Color echo = config.echoColor;
             echo.a = 1f;
 
