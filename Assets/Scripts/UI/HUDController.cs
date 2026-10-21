@@ -67,6 +67,8 @@ namespace EchoRun
 
         [Header("Settings")]
         [SerializeField] private SettingsController settings;
+        [Tooltip("Frames-per-second readout, shown when Settings ▸ SHOW FPS is on.")]
+        [SerializeField] private Text fpsText;
 
         [Header("Game over")]
         [SerializeField] private GameObject gameOverPanel;
@@ -106,6 +108,8 @@ namespace EchoRun
         private float finalCountAge = float.MaxValue;
         private int finalShown = -1;
         private int shownEchoCount = -1;
+        private float fpsTime;
+        private int fpsFrames;
         private string classicCause;
         private RectTransform joystickParent;
         private int shownResumeCount = -1;
@@ -230,6 +234,7 @@ namespace EchoRun
             UpdateEchoCues();
             UpdateSwarm();
             UpdateJoystick();
+            UpdateFps();
             UpdatePowerUps();
             UpdateResumeCountdown();
 
@@ -545,6 +550,32 @@ namespace EchoRun
 
             difficultyRow.SetActive(mode == GameMode.Classic);
             difficultyHint.text = mode == GameMode.Swarm ? swarmDescription : game.Config.GetDifficulty(game.DifficultyIndex).description;
+        }
+
+        // Average frame rate over half a second (real time, so it also reads right while paused).
+        private void UpdateFps()
+        {
+            bool show = SettingsStore.ShowFps;
+            if (fpsText.gameObject.activeSelf != show)
+            {
+                fpsText.gameObject.SetActive(show);
+                fpsTime = 0f;
+                fpsFrames = 0;
+            }
+
+            if (!show)
+            {
+                return;
+            }
+
+            fpsTime += Time.unscaledDeltaTime;
+            fpsFrames++;
+            if (fpsTime >= 0.5f)
+            {
+                fpsText.text = TextCache.Number(Mathf.RoundToInt(fpsFrames / fpsTime));
+                fpsTime = 0f;
+                fpsFrames = 0;
+            }
         }
 
         private void UpdateSwarm()

@@ -510,6 +510,18 @@ namespace EchoRun
             Application.targetFrameRate = displayRefreshRate / divisor;
         }
 
+        /// <summary>
+        /// Stick editor (Settings ▸ MOVE, from the menu): show the landscape (Swarm) or portrait (Classic) arena so the
+        /// fixed stick can be placed where it will be used. Ignored during a run.
+        /// </summary>
+        public void PreviewOrientation(bool landscape)
+        {
+            if (!IsRunActive)
+            {
+                SetLandscape(landscape);
+            }
+        }
+
         // Swarm plays in landscape (on phones the screen rotates); the menu and Classic stay portrait.
         // The orientation is forced: auto-rotation would wait for the player to turn the phone and never happens
         // with rotation lock on (found on device, 2026-10-21).

@@ -18,6 +18,10 @@ namespace EchoRun.Tests
         private bool glow;
         private bool joystick;
         private float joystickSize;
+        private float joystickSpeed;
+        private float joystickResponse;
+        private bool fixedStick;
+        private bool showFps;
         private int swarmBest;
         private int mode;
 
@@ -37,6 +41,10 @@ namespace EchoRun.Tests
             glow = SettingsStore.Glow;
             joystick = SettingsStore.Joystick;
             joystickSize = SettingsStore.JoystickSize;
+            joystickSpeed = SettingsStore.JoystickSpeed;
+            joystickResponse = SettingsStore.JoystickResponse;
+            fixedStick = SettingsStore.FixedStick;
+            showFps = SettingsStore.ShowFps;
             swarmBest = ProgressStore.SwarmBestScore;
             mode = ProgressStore.SelectedMode;
 
@@ -44,6 +52,10 @@ namespace EchoRun.Tests
             ProgressStore.SelectedMode = (int)GameMode.Classic;
             SettingsStore.Joystick = false;
             SettingsStore.JoystickSize = 1f;
+            SettingsStore.JoystickSpeed = 1f;
+            SettingsStore.JoystickResponse = 0.5f;
+            SettingsStore.FixedStick = false;
+            SettingsStore.ShowFps = false;
         }
 
         [OneTimeTearDown]
@@ -62,6 +74,10 @@ namespace EchoRun.Tests
             SettingsStore.Glow = glow;
             SettingsStore.Joystick = joystick;
             SettingsStore.JoystickSize = joystickSize;
+            SettingsStore.JoystickSpeed = joystickSpeed;
+            SettingsStore.JoystickResponse = joystickResponse;
+            SettingsStore.FixedStick = fixedStick;
+            SettingsStore.ShowFps = showFps;
             ProgressStore.SwarmBestScore = swarmBest;
             ProgressStore.SelectedMode = mode;
 

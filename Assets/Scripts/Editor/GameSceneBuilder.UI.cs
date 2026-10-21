@@ -320,43 +320,93 @@ namespace EchoRun.EditorTools
             PlaceCentered((RectTransform)pauseMenu.transform, new Vector2(0.5f, 0.24f), new Vector2(420f, 106f));
             pause.gameObject.SetActive(false);
 
-            // ------------------------------------------------ Settings: volumes, vibration, glow.
+            // ------------------------------------------------ Settings: GENERAL and CONTROLS tabs.
             RectTransform settingsPanel = CreatePanel("SettingsPanel", safeArea, 0.86f);
             Text settingsTitle = CreateText("Title", settingsPanel, "SETTINGS", fonts.DisplayBlack, 80, TextAnchor.MiddleCenter, cyan);
-            PlaceCentered(settingsTitle.rectTransform, new Vector2(0.5f, 0.835f), new Vector2(1000f, 130f));
+            PlaceCentered(settingsTitle.rectTransform, new Vector2(0.5f, 0.855f), new Vector2(1000f, 120f));
             AddTextGlow(settingsTitle, cyan);
 
-            Slider sfxSlider = CreateSettingSlider(settingsPanel, 0.74f, "SOUND", "Effects volume", cyan, fonts, sprites, 0f, 1f,
+            Button generalTabButton = CreateNeonButton("Tab GENERAL", settingsPanel, "GENERAL", cyan, config.backgroundColor, fonts, 36, sprites, false);
+            PlaceCentered((RectTransform)generalTabButton.transform, new Vector2(0.5f, 0.78f), new Vector2(330f, 88f));
+            ((RectTransform)generalTabButton.transform).anchoredPosition = new Vector2(-180f, 0f);
+            Button controlsTabButton = CreateNeonButton("Tab CONTROLS", settingsPanel, "CONTROLS", cyan, config.backgroundColor, fonts, 36, sprites, false);
+            PlaceCentered((RectTransform)controlsTabButton.transform, new Vector2(0.5f, 0.78f), new Vector2(330f, 88f));
+            ((RectTransform)controlsTabButton.transform).anchoredPosition = new Vector2(180f, 0f);
+
+            RectTransform generalTab = CreateRect("GeneralTab", settingsPanel);
+            Stretch(generalTab);
+            Slider sfxSlider = CreateSettingSlider(generalTab, 0.685f, "SOUND", "Effects volume", cyan, fonts, sprites, 0f, 1f,
                 SettingsStore.DefaultSfxVolume);
-            Slider musicSlider = CreateSettingSlider(settingsPanel, 0.652f, "MUSIC", "Music volume", cyan, fonts, sprites, 0f, 1f,
+            Slider musicSlider = CreateSettingSlider(generalTab, 0.595f, "MUSIC", "Music volume", cyan, fonts, sprites, 0f, 1f,
                 SettingsStore.DefaultMusicVolume);
-            NeonToggle vibration = CreateSettingToggle(settingsPanel, 0.564f, "VIBRATION", "Buzz on pickups, hits and power-ups", cyan, fonts, sprites);
-            NeonToggle glow = CreateSettingToggle(settingsPanel, 0.476f, "GLOW", "Neon bloom. Turn off to save battery", cyan, fonts, sprites);
-            NeonToggle joystick = CreateSettingToggle(settingsPanel, 0.388f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
-            Slider stickSize = CreateSettingSlider(settingsPanel, 0.3f, "STICK SIZE", "Joystick size", cyan, fonts, sprites,
+            NeonToggle vibration = CreateSettingToggle(generalTab, 0.505f, "VIBRATION", "Buzz on pickups, hits and power-ups", cyan, fonts, sprites);
+            NeonToggle glow = CreateSettingToggle(generalTab, 0.415f, "GLOW", "Neon bloom. Turn off to save battery", cyan, fonts, sprites);
+            NeonToggle fps = CreateSettingToggle(generalTab, 0.325f, "SHOW FPS", "Frame rate in the corner", cyan, fonts, sprites);
+
+            RectTransform controlsTab = CreateRect("ControlsTab", settingsPanel);
+            Stretch(controlsTab);
+            NeonToggle joystick = CreateSettingToggle(controlsTab, 0.685f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
+            NeonToggle fixedStick = CreateSettingToggle(controlsTab, 0.595f, "FIXED STICK", "Always in one place", cyan, fonts, sprites);
+            Button moveStick = CreateNeonButton("MoveButton", fixedStick.transform.parent, "MOVE", SoftWhite, config.backgroundColor, fonts, 28,
+                sprites, false);
+            var moveRect = (RectTransform)moveStick.transform;
+            moveRect.anchorMin = new Vector2(1f, 0.5f);
+            moveRect.anchorMax = new Vector2(1f, 0.5f);
+            moveRect.pivot = new Vector2(1f, 0.5f);
+            moveRect.sizeDelta = new Vector2(130f, 64f);
+            moveRect.anchoredPosition = new Vector2(-330f, 0f);
+            Slider stickSize = CreateSettingSlider(controlsTab, 0.505f, "STICK SIZE", "Joystick size", cyan, fonts, sprites,
                 SettingsStore.MinJoystickSize, SettingsStore.MaxJoystickSize, 1f);
-            Text stickSizeValue = CreateText("Value", stickSize.transform.parent, "100%", fonts.Display, 30, TextAnchor.UpperLeft, cyan);
-            Place(stickSizeValue.rectTransform, new Vector2(0f, 0.12f), new Vector2(0.4f, 0.48f), new Vector2(250f, 0f), Vector2.zero);
+            Text stickSizeValue = CreateSettingValue(stickSize, fonts, cyan);
+            Slider stickSpeed = CreateSettingSlider(controlsTab, 0.415f, "SPEED", "Top speed", cyan, fonts, sprites,
+                SettingsStore.MinJoystickSpeed, SettingsStore.MaxJoystickSpeed, 1f);
+            Text stickSpeedValue = CreateSettingValue(stickSpeed, fonts, cyan);
+            Slider stickResponse = CreateSettingSlider(controlsTab, 0.325f, "RESPONSE", "Small tilts", cyan, fonts, sprites, 0f, 1f, 0.5f);
+            Text stickResponseValue = CreateSettingValue(stickResponse, fonts, cyan);
 
             Button settingsDone = CreateNeonButton("DoneButton", settingsPanel, "DONE", cyan, config.backgroundColor, fonts, 56, sprites, true);
-            PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.175f), new Vector2(460f, 120f));
+            PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.2f), new Vector2(460f, 120f));
             settingsPanel.gameObject.SetActive(false);
+
+            StickEditor stickEditor = CreateStickEditor(canvasGo.transform, config, fonts, sprites);
 
             var settings = canvasGo.AddComponent<SettingsController>();
             SetReferences(settings,
                 ("settingsPanel", settingsPanel.gameObject),
+                ("generalTabButton", generalTabButton),
+                ("controlsTabButton", controlsTabButton),
+                ("generalTab", generalTab.gameObject),
+                ("controlsTab", controlsTab.gameObject),
                 ("sfxSlider", sfxSlider),
                 ("musicSlider", musicSlider),
                 ("vibrationToggle", vibration),
                 ("glowToggle", glow),
+                ("fpsToggle", fps),
                 ("joystickToggle", joystick),
+                ("fixedStickToggle", fixedStick),
+                ("moveStickButton", moveStick),
+                ("stickEditor", stickEditor),
                 ("joystickSizeSlider", stickSize),
                 ("joystickSizeText", stickSizeValue),
+                ("joystickSpeedSlider", stickSpeed),
+                ("joystickSpeedText", stickSpeedValue),
+                ("joystickResponseSlider", stickResponse),
+                ("joystickResponseText", stickResponseValue),
                 ("doneButton", settingsDone),
                 ("menuGearButton", gear),
                 ("pauseSettingsButton", pauseSettings),
                 ("menuPanel", menu.gameObject),
                 ("pausePanel", pause.gameObject));
+
+            // Frame-rate readout (Settings ▸ SHOW FPS), just under the HUD bar on the left.
+            Text fpsText = CreateText("FpsText", safeArea, "60", fonts.Display, 28, TextAnchor.UpperLeft, new Color(0.6f, 1f, 0.6f, 1f));
+            fpsText.rectTransform.anchorMin = new Vector2(0f, 1f);
+            fpsText.rectTransform.anchorMax = new Vector2(0f, 1f);
+            fpsText.rectTransform.pivot = new Vector2(0f, 1f);
+            fpsText.rectTransform.sizeDelta = new Vector2(220f, 40f);
+            fpsText.rectTransform.anchoredPosition = new Vector2(40f, -205f);
+            AddTextShadow(fpsText);
+            fpsText.gameObject.SetActive(false);
 
             // 3-2-1 after Resume, over the frozen arena. Not a raycast target, so a finger can rest on the arena.
             Text resumeCount = CreateText("ResumeCountdown", safeArea, "3", fonts.DisplayBlack, 260, TextAnchor.MiddleCenter, cyan);
@@ -417,6 +467,7 @@ namespace EchoRun.EditorTools
                 ("joystickRing", stickRing),
                 ("joystickGroup", joystickGroup),
                 ("settings", settings),
+                ("fpsText", fpsText),
                 ("bestText", best),
                 ("newBestBadge", newBest.gameObject),
                 ("pauseButton", pauseButton),
@@ -488,6 +539,69 @@ namespace EchoRun.EditorTools
             slider.maxValue = max;
             slider.value = initial;
             return slider;
+        }
+
+        /// <summary>Value readout (percentage or word) next to a settings slider's hint.</summary>
+        private static Text CreateSettingValue(Slider slider, UiFonts fonts, Color color)
+        {
+            Text value = CreateText("Value", slider.transform.parent, "", fonts.Display, 28, TextAnchor.UpperLeft, color);
+            Place(value.rectTransform, new Vector2(0f, 0.12f), new Vector2(0.44f, 0.48f), new Vector2(250f, 0f), Vector2.zero);
+            return value;
+        }
+
+        /// <summary>
+        /// Settings ▸ MOVE: a full-screen layer over the arena where dragging places the fixed stick. On the canvas
+        /// root so it maps straight from screen coordinates.
+        /// </summary>
+        private static StickEditor CreateStickEditor(Transform canvasRoot, GameConfig config, UiFonts fonts, SpriteSet sprites)
+        {
+            Color cyan = config.playerColor;
+            RectTransform root = CreateRect("StickEditorPanel", canvasRoot);
+            Stretch(root);
+            var catcher = root.gameObject.AddComponent<Image>();
+            catcher.color = new Color(0f, 0f, 0f, 0.15f);
+            catcher.raycastTarget = true;
+
+            RectTransform stick = CreateRect("Stick", root);
+            PlaceCentered(stick, new Vector2(0.5f, 0.5f), new Vector2(200f, 200f));
+            Image ring = CreateImage("Ring", stick, sprites.Ring, WithAlpha(cyan, 0.9f));
+            Place(ring.rectTransform, Vector2.zero, Vector2.one, new Vector2(-6f, -6f), new Vector2(6f, 6f));
+            Image glow = CreateImage("Glow", stick, sprites.Glow, WithAlpha(cyan, 0.25f));
+            Place(glow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-40f, -40f), new Vector2(40f, 40f));
+            Image knob = CreateImage("Knob", stick, sprites.Orb, new Color(1f, 1f, 1f, 0.7f));
+            Place(knob.rectTransform, new Vector2(0.29f, 0.29f), new Vector2(0.71f, 0.71f), Vector2.zero, Vector2.zero);
+
+            Text hint = CreateText("Hint", root, "Drag the stick to where your thumb rests", fonts.BodyBold, 36, TextAnchor.MiddleCenter, Color.white);
+            PlaceCentered(hint.rectTransform, new Vector2(0.5f, 0.93f), new Vector2(1000f, 60f));
+            AddTextShadow(hint);
+
+            RectTransform tabs = CreateRect("Tabs", root);
+            Stretch(tabs);
+            Button classic = CreateNeonButton("Tab CLASSIC", tabs, "CLASSIC", cyan, config.backgroundColor, fonts, 32, sprites, false);
+            PlaceCentered((RectTransform)classic.transform, new Vector2(0.5f, 0.865f), new Vector2(280f, 80f));
+            ((RectTransform)classic.transform).anchoredPosition = new Vector2(-155f, 0f);
+            Button swarm = CreateNeonButton("Tab SWARM", tabs, "SWARM", cyan, config.backgroundColor, fonts, 32, sprites, false);
+            PlaceCentered((RectTransform)swarm.transform, new Vector2(0.5f, 0.865f), new Vector2(280f, 80f));
+            ((RectTransform)swarm.transform).anchoredPosition = new Vector2(155f, 0f);
+
+            Button reset = CreateNeonButton("ResetButton", root, "RESET", SoftWhite, config.backgroundColor, fonts, 32, sprites, false);
+            PlaceCentered((RectTransform)reset.transform, new Vector2(0.5f, 0.79f), new Vector2(240f, 80f));
+            ((RectTransform)reset.transform).anchoredPosition = new Vector2(-135f, 0f);
+            Button done = CreateNeonButton("DoneButton", root, "DONE", cyan, config.backgroundColor, fonts, 36, sprites, true);
+            PlaceCentered((RectTransform)done.transform, new Vector2(0.5f, 0.79f), new Vector2(240f, 80f));
+            ((RectTransform)done.transform).anchoredPosition = new Vector2(135f, 0f);
+
+            var editor = root.gameObject.AddComponent<StickEditor>();
+            SetReferences(editor,
+                ("editorRoot", root.gameObject),
+                ("stick", stick),
+                ("tabsRoot", tabs.gameObject),
+                ("classicTab", classic),
+                ("swarmTab", swarm),
+                ("resetButton", reset),
+                ("doneButton", done));
+            root.gameObject.SetActive(false);
+            return editor;
         }
 
         /// <summary>Settings row: glass card with a heading, a hint and a neon on/off switch.</summary>

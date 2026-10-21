@@ -73,6 +73,18 @@ namespace EchoRun
             return hasRest && (press - rest).magnitude <= reuseDistance ? rest : press;
         }
 
+        /// <summary>
+        /// RESPONSE slider to curve exponent: 0.5 keeps the tuned default, 0 makes small tilts gentler (+0.7),
+        /// 1 makes the response linear (snappy).
+        /// </summary>
+        public static float ResponseExponent(float defaultExponent, float response)
+        {
+            response = Mathf.Clamp01(response);
+            return response <= 0.5f
+                ? Mathf.Lerp(defaultExponent + 0.7f, defaultExponent, response * 2f)
+                : Mathf.Lerp(defaultExponent, 1f, (response - 0.5f) * 2f);
+        }
+
         /// <summary>Frame-rate independent smoothing towards a target (sharpness per second; 0 or less = instant).</summary>
         public static Vector2 Approach(Vector2 current, Vector2 target, float sharpness, float deltaTime)
         {

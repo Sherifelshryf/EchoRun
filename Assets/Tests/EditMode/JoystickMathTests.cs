@@ -105,6 +105,14 @@ namespace EchoRun.Tests
             Assert.AreEqual(target, JoystickMath.Approach(Vector2.zero, target, 0f, 0.016f), "0 = no smoothing");
         }
 
+        [Test]
+        public void ResponseSliderMapsAroundTheDefaultCurve()
+        {
+            Assert.AreEqual(1.7f, JoystickMath.ResponseExponent(1.7f, 0.5f), 1e-5f, "middle = tuned default");
+            Assert.AreEqual(2.4f, JoystickMath.ResponseExponent(1.7f, 0f), 1e-5f, "gentle");
+            Assert.AreEqual(1f, JoystickMath.ResponseExponent(1.7f, 1f), 1e-5f, "snappy = linear");
+        }
+
         [TestCase(420f, 1080f)]
         [TestCase(160f, 720f)]
         [TestCase(0f, 1080f)]

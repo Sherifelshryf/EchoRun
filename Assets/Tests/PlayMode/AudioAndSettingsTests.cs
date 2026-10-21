@@ -23,6 +23,11 @@ namespace EchoRun.Tests
         private bool savedVibration;
         private bool savedGlow;
         private float savedStickSize;
+        private float savedStickSpeed;
+        private float savedStickResponse;
+        private bool savedFixedStick;
+        private Vector2 savedFixedPortrait;
+        private bool savedShowFps;
 
         // These tests change settings; later tests (and screenshots) must see the developer's settings again.
         [SetUp]
@@ -33,6 +38,11 @@ namespace EchoRun.Tests
             savedVibration = SettingsStore.Vibration;
             savedGlow = SettingsStore.Glow;
             savedStickSize = SettingsStore.JoystickSize;
+            savedStickSpeed = SettingsStore.JoystickSpeed;
+            savedStickResponse = SettingsStore.JoystickResponse;
+            savedFixedStick = SettingsStore.FixedStick;
+            savedFixedPortrait = SettingsStore.FixedStickPosition(false);
+            savedShowFps = SettingsStore.ShowFps;
         }
 
         [TearDown]
@@ -43,6 +53,11 @@ namespace EchoRun.Tests
             SettingsStore.Vibration = savedVibration;
             SettingsStore.Glow = savedGlow;
             SettingsStore.JoystickSize = savedStickSize;
+            SettingsStore.JoystickSpeed = savedStickSpeed;
+            SettingsStore.JoystickResponse = savedStickResponse;
+            SettingsStore.FixedStick = savedFixedStick;
+            SettingsStore.SetFixedStickPosition(false, savedFixedPortrait);
+            SettingsStore.ShowFps = savedShowFps;
             SettingsStore.Save();
         }
 
@@ -199,6 +214,25 @@ namespace EchoRun.Tests
             ButtonAt("GLOWToggle").onClick.Invoke();
             Assert.IsFalse(SettingsStore.Glow);
             Assert.IsFalse(game.GameCamera.GetUniversalAdditionalCameraData().renderPostProcessing, "glow off disables post-processing");
+
+            // SHOW FPS puts a frame-rate readout in the corner.
+            ButtonAt("SHOW FPSToggle").onClick.Invoke();
+            Assert.IsTrue(SettingsStore.ShowFps);
+            yield return null;
+            Assert.IsTrue(IsShown("UI/SafeArea/FpsText"));
+
+            // CONTROLS tab.
+            ButtonAt("UI/SafeArea/SettingsPanel/Tab CONTROLS").onClick.Invoke();
+            Assert.IsFalse(IsShown("UI/SafeArea/SettingsPanel/GeneralTab"));
+            Assert.IsTrue(IsShown("UI/SafeArea/SettingsPanel/ControlsTab"));
+
+            // SPEED and RESPONSE.
+            GameObject.Find("SPEEDSlider").GetComponent<Slider>().value = 1.2f;
+            Assert.AreEqual(1.2f, SettingsStore.JoystickSpeed, 1e-4f);
+            StringAssert.Contains("120%", GameObject.Find("Card SPEED/Value").GetComponent<Text>().text);
+            GameObject.Find("RESPONSESlider").GetComponent<Slider>().value = 1f;
+            Assert.AreEqual(1f, SettingsStore.JoystickResponse, 1e-4f);
+            Assert.AreEqual("SNAPPY", GameObject.Find("Card RESPONSE/Value").GetComponent<Text>().text);
 
             // STICK SIZE scales the joystick and shows a percentage.
             SettingsStore.JoystickSize = 1f;

@@ -31,6 +31,7 @@ namespace EchoRun
         private bool controlEnabled;
         private bool pointerWasPressed;
         private bool pressBeganOverUI;
+        private bool pressOutsideFixedStick;
         private bool steering;
         private Vector2 joystickOrigin;
         private Vector2 joystickTilt;
@@ -63,11 +64,24 @@ namespace EchoRun
         /// <summary>Stick deflection, length 0..1.</summary>
         public Vector2 JoystickTilt => joystickTilt;
 
-        /// <summary>True once the stick has been placed this run; it then rests (faintly shown) where it was last used.</summary>
-        public bool JoystickHasRest => joystickHasRest;
+        /// <summary>True once the stick has a resting place (always for a fixed stick); it is then shown faintly.</summary>
+        public bool JoystickHasRest => SettingsStore.FixedStick || joystickHasRest;
 
         /// <summary>Where the stick rests between touches, in screen pixels.</summary>
-        public Vector2 JoystickRestOrigin => joystickRest;
+        public Vector2 JoystickRestOrigin => SettingsStore.FixedStick ? FixedStickCentre : joystickRest;
+
+        /// <summary>Fixed-stick centre for the current orientation, in screen pixels (chosen with MOVE in Settings).</summary>
+        public static Vector2 FixedStickCentre
+        {
+            get
+            {
+                Vector2 n = SettingsStore.FixedStickPosition(Screen.width > Screen.height);
+                return new Vector2(n.x * Screen.width, n.y * Screen.height);
+            }
+        }
+
+        /// <summary>A fixed stick only answers touches that start within this many radii of it.</summary>
+        public const float FixedStickReach = 3f;
 
         /// <summary>Movement output 0..1 after dead zone and response curve (1 = full speed; the stick rim lights up).</summary>
         public float JoystickOutput => joystickOutput;
@@ -112,7 +126,7 @@ namespace EchoRun
         {
             controlEnabled = enabled;
             joystickVelocity = Vector2.zero;
-            steering = enabled && continueHeldPress && pointerWasPressed && !pressBeganOverUI;
+            steering = enabled && continueHeldPress && pointerWasPressed && !pressBeganOverUI && !pressOutsideFixedStick;
         }
 
         /// <summary>Shows the shield ring, and blinks the orb while invulnerable after the shield broke.</summary>
@@ -148,9 +162,18 @@ namespace EchoRun
             if (pressBegan)
             {
                 pressBeganOverUI = IsOverUI(screenPosition);
-                joystickOrigin = UseJoystick
-                    ? JoystickMath.PressOrigin(screenPosition, joystickRest, joystickHasRest, config.joystickReuseDistance * JoystickRadiusPixels)
-                    : screenPosition;
+                pressOutsideFixedStick = false;
+                if (UseJoystick && SettingsStore.FixedStick)
+                {
+                    joystickOrigin = FixedStickCentre;
+                    pressOutsideFixedStick = (screenPosition - joystickOrigin).magnitude > FixedStickReach * JoystickRadiusPixels;
+                }
+                else
+                {
+                    joystickOrigin = UseJoystick
+                        ? JoystickMath.PressOrigin(screenPosition, joystickRest, joystickHasRest, config.joystickReuseDistance * JoystickRadiusPixels)
+                        : screenPosition;
+                }
                 joystickTilt = Vector2.zero;
                 joystickOutput = 0f;
             }
@@ -173,7 +196,7 @@ namespace EchoRun
 
             if (pressBegan)
             {
-                steering = !pressBeganOverUI;
+                steering = !pressBeganOverUI && !pressOutsideFixedStick;
             }
 
             if (!steering)
@@ -197,16 +220,22 @@ namespace EchoRun
             float radius = Mathf.Max(1f, JoystickRadiusPixels);
 
             // Floating base: only a thumb well past the rim drags it along, so it stays put in normal play.
-            joystickOrigin = JoystickMath.FollowThumb(joystickOrigin, screenPosition, radius * Mathf.Max(1f, config.joystickFollowSlack));
+            // A fixed stick never moves.
+            if (!SettingsStore.FixedStick)
+            {
+                joystickOrigin = JoystickMath.FollowThumb(joystickOrigin, screenPosition, radius * Mathf.Max(1f, config.joystickFollowSlack));
+            }
             Vector2 offset = screenPosition - joystickOrigin;
             joystickTilt = Vector2.ClampMagnitude(offset / radius, 1f);
 
+            float exponent = JoystickMath.ResponseExponent(config.joystickResponseExponent, SettingsStore.JoystickResponse);
             Vector2 output = JoystickMath.Output(offset, radius, config.joystickStillSpot, config.joystickDeadZone,
-                config.joystickPrecisionSpeed, config.joystickOuterSaturation, config.joystickResponseExponent);
+                config.joystickPrecisionSpeed, config.joystickOuterSaturation, exponent);
             joystickOutput = output.magnitude;
 
-            // Light smoothing filters thumb jitter so small corrections stay small.
-            joystickVelocity = JoystickMath.Approach(joystickVelocity, output * config.joystickSpeed, config.joystickSmoothing, deltaTime);
+            // Light smoothing filters thumb jitter so small corrections stay small. SPEED scales the top speed.
+            float topSpeed = config.joystickSpeed * SettingsStore.JoystickSpeed;
+            joystickVelocity = JoystickMath.Approach(joystickVelocity, output * topSpeed, config.joystickSmoothing, deltaTime);
             if (joystickVelocity.sqrMagnitude < 1e-8f)
             {
                 return;

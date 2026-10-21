@@ -5,21 +5,39 @@ using UnityEngine.UI;
 namespace EchoRun
 {
     /// <summary>
-    /// The settings panel (sound and music sliders, vibration and glow switches), opened from the gear on the
-    /// main menu or SETTINGS in the pause menu. Writes to SettingsStore, which AudioManager and Haptics read;
+    /// The settings panel, opened from the gear on the main menu or SETTINGS in the pause menu, with two tabs:
+    /// GENERAL (sound, music, vibration, glow, FPS readout) and CONTROLS (joystick in Classic, fixed stick + MOVE,
+    /// stick size, speed, response). Writes to SettingsStore, which the player, AudioManager and Haptics read;
     /// applies Glow itself by switching the camera's post-processing. Any run state change closes the panel.
     /// </summary>
     public class SettingsController : MonoBehaviour
     {
         [SerializeField] private GameObject settingsPanel;
+        [SerializeField] private Button generalTabButton;
+        [SerializeField] private Button controlsTabButton;
+        [SerializeField] private GameObject generalTab;
+        [SerializeField] private GameObject controlsTab;
+
+        [Header("General")]
         [SerializeField] private Slider sfxSlider;
         [SerializeField] private Slider musicSlider;
         [SerializeField] private NeonToggle vibrationToggle;
         [SerializeField] private NeonToggle glowToggle;
+        [SerializeField] private NeonToggle fpsToggle;
+
+        [Header("Controls")]
         [SerializeField] private NeonToggle joystickToggle;
+        [SerializeField] private NeonToggle fixedStickToggle;
+        [SerializeField] private Button moveStickButton;
+        [SerializeField] private StickEditor stickEditor;
         [Tooltip("STICK SIZE (0.5–2) and its percentage readout.")]
         [SerializeField] private Slider joystickSizeSlider;
         [SerializeField] private Text joystickSizeText;
+        [SerializeField] private Slider joystickSpeedSlider;
+        [SerializeField] private Text joystickSpeedText;
+        [SerializeField] private Slider joystickResponseSlider;
+        [SerializeField] private Text joystickResponseText;
+
         [SerializeField] private Button doneButton;
         [SerializeField] private Button menuGearButton;
         [SerializeField] private Button pauseSettingsButton;
@@ -40,21 +58,34 @@ namespace EchoRun
             musicSlider.SetValueWithoutNotify(SettingsStore.MusicVolume);
             vibrationToggle.SetWithoutNotify(SettingsStore.Vibration);
             glowToggle.SetWithoutNotify(SettingsStore.Glow);
+            fpsToggle.SetWithoutNotify(SettingsStore.ShowFps);
             joystickToggle.SetWithoutNotify(SettingsStore.Joystick);
+            fixedStickToggle.SetWithoutNotify(SettingsStore.FixedStick);
             joystickSizeSlider.SetValueWithoutNotify(SettingsStore.JoystickSize);
-            ShowJoystickSize();
+            joystickSpeedSlider.SetValueWithoutNotify(SettingsStore.JoystickSpeed);
+            joystickResponseSlider.SetValueWithoutNotify(SettingsStore.JoystickResponse);
+            ShowControlValues();
             ApplyGlow();
+            stickEditor.Initialize(game);
 
+            generalTabButton.onClick.AddListener(ShowGeneral);
+            controlsTabButton.onClick.AddListener(ShowControls);
             sfxSlider.onValueChanged.AddListener(OnSfxChanged);
             musicSlider.onValueChanged.AddListener(OnMusicChanged);
             vibrationToggle.Changed += OnVibrationChanged;
             glowToggle.Changed += OnGlowChanged;
+            fpsToggle.Changed += OnFpsChanged;
             joystickToggle.Changed += OnJoystickChanged;
+            fixedStickToggle.Changed += OnFixedStickChanged;
+            moveStickButton.onClick.AddListener(OpenStickEditor);
             joystickSizeSlider.onValueChanged.AddListener(OnJoystickSizeChanged);
+            joystickSpeedSlider.onValueChanged.AddListener(OnJoystickSpeedChanged);
+            joystickResponseSlider.onValueChanged.AddListener(OnJoystickResponseChanged);
             doneButton.onClick.AddListener(Close);
             menuGearButton.onClick.AddListener(Open);
             pauseSettingsButton.onClick.AddListener(Open);
             game.StateChanged += OnStateChanged;
+            ShowGeneral();
             settingsPanel.SetActive(false);
         }
 
@@ -66,15 +97,20 @@ namespace EchoRun
             }
 
             game.StateChanged -= OnStateChanged;
-            sfxSlider.onValueChanged.RemoveListener(OnSfxChanged);
-            musicSlider.onValueChanged.RemoveListener(OnMusicChanged);
             vibrationToggle.Changed -= OnVibrationChanged;
             glowToggle.Changed -= OnGlowChanged;
+            fpsToggle.Changed -= OnFpsChanged;
             joystickToggle.Changed -= OnJoystickChanged;
-            joystickSizeSlider.onValueChanged.RemoveListener(OnJoystickSizeChanged);
-            doneButton.onClick.RemoveListener(Close);
-            menuGearButton.onClick.RemoveListener(Open);
-            pauseSettingsButton.onClick.RemoveListener(Open);
+            fixedStickToggle.Changed -= OnFixedStickChanged;
+            foreach (Slider slider in new[] { sfxSlider, musicSlider, joystickSizeSlider, joystickSpeedSlider, joystickResponseSlider })
+            {
+                slider.onValueChanged.RemoveAllListeners();
+            }
+
+            foreach (Button button in new[] { generalTabButton, controlsTabButton, moveStickButton, doneButton, menuGearButton, pauseSettingsButton })
+            {
+                button.onClick.RemoveAllListeners();
+            }
         }
 
         /// <summary>Opens over whichever panel (menu or pause) is showing, hiding it until Close.</summary>
@@ -101,9 +137,38 @@ namespace EchoRun
             SettingsStore.Save();
         }
 
+        public void ShowGeneral()
+        {
+            SelectTab(true);
+        }
+
+        public void ShowControls()
+        {
+            SelectTab(false);
+        }
+
+        private void SelectTab(bool general)
+        {
+            generalTab.SetActive(general);
+            controlsTab.SetActive(!general);
+            generalTabButton.GetComponent<NeonButtonFx>().SetSelected(general);
+            controlsTabButton.GetComponent<NeonButtonFx>().SetSelected(!general);
+        }
+
+        private void OpenStickEditor()
+        {
+            settingsPanel.SetActive(false);
+            stickEditor.Open(() => settingsPanel.SetActive(true));
+        }
+
         private void OnStateChanged(RunState state)
         {
             // HUDController shows the right panel for the new state; just get out of the way.
+            if (stickEditor.IsOpen)
+            {
+                stickEditor.Close();
+            }
+
             if (settingsPanel.activeSelf)
             {
                 settingsPanel.SetActive(false);
@@ -134,6 +199,11 @@ namespace EchoRun
             ApplyGlow();
         }
 
+        private void OnFpsChanged(bool on)
+        {
+            SettingsStore.ShowFps = on;
+        }
+
         private void OnJoystickChanged(bool on)
         {
             SettingsStore.Joystick = on;
@@ -144,16 +214,36 @@ namespace EchoRun
             }
         }
 
-        // Applies at once (the stick reads the setting every frame), also in a paused run.
+        private void OnFixedStickChanged(bool on)
+        {
+            SettingsStore.FixedStick = on;
+        }
+
+        // Size, speed and response apply at once (the stick reads them every frame), also in a paused run.
         private void OnJoystickSizeChanged(float value)
         {
             SettingsStore.JoystickSize = value;
-            ShowJoystickSize();
+            ShowControlValues();
         }
 
-        private void ShowJoystickSize()
+        private void OnJoystickSpeedChanged(float value)
+        {
+            SettingsStore.JoystickSpeed = value;
+            ShowControlValues();
+        }
+
+        private void OnJoystickResponseChanged(float value)
+        {
+            SettingsStore.JoystickResponse = value;
+            ShowControlValues();
+        }
+
+        private void ShowControlValues()
         {
             joystickSizeText.text = TextCache.Number(Mathf.RoundToInt(SettingsStore.JoystickSize * 100f)) + "%";
+            joystickSpeedText.text = TextCache.Number(Mathf.RoundToInt(SettingsStore.JoystickSpeed * 100f)) + "%";
+            float response = SettingsStore.JoystickResponse;
+            joystickResponseText.text = response < 0.35f ? "GENTLE" : response > 0.65f ? "SNAPPY" : "NORMAL";
         }
 
         private void ApplyGlow()

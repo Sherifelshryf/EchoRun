@@ -32,7 +32,87 @@ namespace EchoRun.Tests
         {
             ProgressStore.SelectedMode = (int)GameMode.Classic;
             SettingsStore.Joystick = false;
+            SettingsStore.FixedStick = false;
+            SettingsStore.JoystickSpeed = 1f;
+            SettingsStore.SetFixedStickPosition(false, SettingsStore.DefaultFixedPortrait);
+            SettingsStore.SetFixedStickPosition(true, SettingsStore.DefaultFixedLandscape);
             base.TearDown();
+        }
+
+        [UnityTest]
+        public IEnumerator FixedStickStaysPutAndOnlyAnswersTouchesNearIt()
+        {
+            yield return LoadGame();
+            game.PowerUpsEnabled = false;
+            SettingsStore.Joystick = true;
+            SettingsStore.FixedStick = true;
+            SettingsStore.SetFixedStickPosition(false, new Vector2(0.5f, 0.3f));
+            game.StartRun();
+            yield return null;
+            Vector2 centre = PlayerController.FixedStickCentre;
+            float radius = game.Player.JoystickRadiusPixels;
+            Assert.IsTrue(game.Player.JoystickHasRest, "a fixed stick is always there");
+            yield return WaitUntilOrFail(() => IsShown("UI/Joystick"), 0.5f, "the resting stick to show");
+
+            // A touch far from the stick does nothing.
+            Vector2 start = game.Player.Position;
+            Move(mouse.position, centre + new Vector2(0f, radius * 5f));
+            yield return null;
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsPressHeld, 1f, "the far press");
+            yield return new WaitForSeconds(0.2f);
+            Assert.IsFalse(game.Player.IsSteering, "far touches are ignored");
+            Assert.AreEqual(start, game.Player.Position);
+            Release(mouse.leftButton);
+            yield return WaitUntilOrFail(() => !game.Player.IsPressHeld, 1f, "release");
+
+            // A touch beside the stick steers from the stick's centre, and the stick never moves.
+            Move(mouse.position, centre + new Vector2(radius * 0.6f, 0f));
+            yield return null;
+            Press(mouse.leftButton);
+            yield return WaitUntilOrFail(() => game.Player.IsSteering, 1f, "steering");
+            Assert.AreEqual(centre.x, game.Player.JoystickOrigin.x, 0.5f);
+            Move(mouse.position, centre + new Vector2(radius * 4f, 0f));
+            yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(centre.x, game.Player.JoystickOrigin.x, 0.5f, "a fixed stick doesn't follow the thumb");
+            Assert.Greater(game.Player.Position.x, start.x + 0.2f, "it steers");
+            Release(mouse.leftButton);
+        }
+
+        [UnityTest]
+        public IEnumerator MoveEditorPlacesTheStickPerArena()
+        {
+            yield return LoadGame();
+            GameObject.Find("UI/SafeArea/MenuPanel/SettingsButton").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("UI/SafeArea/SettingsPanel/Tab CONTROLS").GetComponent<Button>().onClick.Invoke();
+            GameObject.Find("MoveButton").GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(IsShown("UI/StickEditorPanel"), "editor open");
+            Assert.IsFalse(IsShown("UI/SafeArea/SettingsPanel"), "settings hidden while placing");
+            StickEditor editor = Object.FindAnyObjectByType<StickEditor>();
+
+            // Classic (portrait) arena first, since Classic is selected.
+            Assert.IsFalse(editor.EditingLandscape);
+            Assert.IsFalse(game.Arena.Landscape);
+            editor.Place(new Vector2(Screen.width * 0.8f, Screen.height * 0.25f));
+            Assert.AreEqual(0.8f, SettingsStore.FixedStickPosition(false).x, 0.02f);
+
+            // SWARM tab shows the landscape arena and keeps its own spot.
+            GameObject.Find("Tab SWARM").GetComponent<Button>().onClick.Invoke();
+            Assert.IsTrue(editor.EditingLandscape);
+            Assert.IsTrue(game.Arena.Landscape, "landscape arena shown for Swarm");
+            editor.Place(new Vector2(Screen.width * 0.2f, Screen.height * 0.3f));
+            Assert.AreEqual(0.2f, SettingsStore.FixedStickPosition(true).x, 0.02f);
+            Assert.AreEqual(0.8f, SettingsStore.FixedStickPosition(false).x, 0.02f, "portrait spot unchanged");
+
+            // Positions keep the whole stick on screen.
+            editor.Place(new Vector2(-500f, -500f));
+            Vector2 n = SettingsStore.FixedStickPosition(true);
+            Assert.Greater(n.x * Screen.width, game.Player.JoystickRadiusPixels - 1f);
+
+            GameObject.Find("UI/StickEditorPanel/DoneButton").GetComponent<Button>().onClick.Invoke();
+            Assert.IsFalse(IsShown("UI/StickEditorPanel"));
+            Assert.IsTrue(IsShown("UI/SafeArea/SettingsPanel"), "back to settings");
+            Assert.IsFalse(game.Arena.Landscape, "back to portrait for the menu");
         }
 
         private static IEnumerator WaitUntilOrFail(Func<bool> condition, float timeoutSeconds, string what)
