@@ -374,8 +374,7 @@ namespace EchoRun.EditorTools
 
             RectTransform controlsTab = CreateRect("ControlsTab", settingsPanel);
             Stretch(controlsTab);
-            NeonToggle joystick = CreateSettingToggle(controlsTab, 0.685f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
-            NeonToggle fixedStick = CreateSettingToggle(controlsTab, 0.595f, "FIXED STICK", "Always in one place", cyan, fonts, sprites);
+            NeonToggle fixedStick = CreateSettingToggle(controlsTab, 0.685f, "FIXED STICK", "Always in one place", cyan, fonts, sprites);
             Button moveStick = CreateNeonButton("MoveButton", fixedStick.transform.parent, "MOVE", SoftWhite, config.backgroundColor, fonts, 28,
                 sprites, false);
             var moveRect = (RectTransform)moveStick.transform;
@@ -384,14 +383,16 @@ namespace EchoRun.EditorTools
             moveRect.pivot = new Vector2(1f, 0.5f);
             moveRect.sizeDelta = new Vector2(130f, 64f);
             moveRect.anchoredPosition = new Vector2(-330f, 0f);
-            Slider stickSize = CreateSettingSlider(controlsTab, 0.505f, "STICK SIZE", "Joystick size", cyan, fonts, sprites,
+            Slider stickSize = CreateSettingSlider(controlsTab, 0.595f, "STICK SIZE", "Joystick size", cyan, fonts, sprites,
                 SettingsStore.MinJoystickSize, SettingsStore.MaxJoystickSize, 1f);
             Text stickSizeValue = CreateSettingValue(stickSize, fonts, cyan);
-            Slider stickSpeed = CreateSettingSlider(controlsTab, 0.415f, "SPEED", "Top speed", cyan, fonts, sprites,
+            Slider stickSpeed = CreateSettingSlider(controlsTab, 0.505f, "SPEED", "Top speed", cyan, fonts, sprites,
                 SettingsStore.MinJoystickSpeed, SettingsStore.MaxJoystickSpeed, 1f);
             Text stickSpeedValue = CreateSettingValue(stickSpeed, fonts, cyan);
-            Slider stickResponse = CreateSettingSlider(controlsTab, 0.325f, "RESPONSE", "Small tilts", cyan, fonts, sprites, 0f, 1f, 0.5f);
+            Slider stickResponse = CreateSettingSlider(controlsTab, 0.415f, "RESPONSE", "Small tilts", cyan, fonts, sprites, 0f, 1f, 0.5f);
             Text stickResponseValue = CreateSettingValue(stickResponse, fonts, cyan);
+            // Last row: SettingsController hides it in Swarm (always joystick), so no gap is left.
+            NeonToggle joystick = CreateSettingToggle(controlsTab, 0.325f, "JOYSTICK", "Steer Classic with a thumb stick", cyan, fonts, sprites);
 
             Button settingsDone = CreateNeonButton("DoneButton", settingsPanel, "DONE", cyan, config.backgroundColor, fonts, 56, sprites, true);
             PlaceCentered((RectTransform)settingsDone.transform, new Vector2(0.5f, 0.2f), new Vector2(460f, 120f));

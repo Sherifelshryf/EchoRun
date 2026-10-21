@@ -40,7 +40,7 @@ namespace EchoRun
         /// <summary>Coins a finished run pays.</summary>
         public static int CoinsFor(GameMode mode, int score)
         {
-            return mode == GameMode.Swarm ? score * 2 : score / 10;
+            return mode == GameMode.Swarm ? score : score / 20;
         }
 
         /// <summary>Per-frame check for time-based goals (once per run second).</summary>

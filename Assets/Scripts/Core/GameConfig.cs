@@ -100,8 +100,12 @@ namespace EchoRun
         [Min(0.2f)] public float swarmEchoWarnSeconds = 1.5f;
         [Range(1, 60)] public int swarmMaxEchoes = 30;
         public int swarmOrbScore = 1;
-        [Min(0f)] public float swarmOrbMinDistanceFromPlayer = 3f;
+        [Tooltip("Each new echo arrives at least this many seconds after the previous one, so a quick orb streak spreads the echoes along your route instead of bunching them on your tail.")]
+        [Min(0f)] public float swarmEchoMinGap = 3f;
+        [Min(0f)] public float swarmOrbMinDistanceFromPlayer = 4.5f;
         [Min(0f)] public float swarmOrbMinDistanceFromEchoes = 1.6f;
+        [Tooltip("Orbs never appear this close to the start point, where every echo emerges.")]
+        [Min(0f)] public float swarmOrbMinDistanceFromStart = 2.5f;
         [Tooltip("Recorded history kept for Swarm echoes (each replays the run from its start).")]
         [Min(10f)] public float swarmHistorySeconds = 600f;
         [Tooltip("Near miss: passing within this distance of an echo's hit range without touching it.")]

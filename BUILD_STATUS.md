@@ -81,6 +81,16 @@ Request: "add a gamemode, this, using a joystick to move", with a 20 s landscape
   - Mode select: CLASSIC / SWARM buttons above PLAY, with a separate best score per mode.
   - Echo colour: violet, like Classic.
 
+## Device feedback: Swarm settings, coin pace, Swarm ramp (2026-10-21)
+Request: "in the settings when playing swarm if you turn off joystick it glitches, remove the turn off joystick in swarm only, coins come too easy, swarm gets hard too fast unless you move around before taking the orb, it has some techniques".
+- **JOYSTICK switch:** Swarm always uses the stick, so the switch only belonged to Classic. `SettingsController.Open` now hides the JOYSTICK card whenever the mode is Swarm, and `OnJoystickChanged` ignores Swarm. The builder moved the card to the bottom of CONTROLS, so hiding it leaves no gap. The glitch itself wasn't reproduced: the switch only wrote the Classic setting, and the exact symptom on the phone isn't known.
+- **Coins:** halved. Classic pays score ÷ 20 (was ÷ 10) and Swarm pays score × 1 (was × 2). Achievement rewards and prices are unchanged.
+- **Swarm ramp:** each echo trails you by (pickup time + warning). Fast early pickups therefore stacked several echoes a second or two apart, all right on your tail, which is why moving around first was the "technique". Changes:
+  - New `swarmEchoMinGap` (3 s): an echo's delay is at least the previous echo's delay + 3 s. A quick streak queues each echo's warning behind the last, so echoes spread along your route.
+  - `swarmOrbMinDistanceFromPlayer` raised from 3 to 4.5 (also in `GameConfig.asset`), so every orb takes some travel.
+  - New `swarmOrbMinDistanceFromStart` (2.5): orbs never appear next to the start point, where every echo emerges.
+  - Unchanged: 1.5 s warning, the combo window, near miss and the clear orb.
+
 ## Joystick extras, progression and Swarm extras: decisions (2026-10-21)
 Request: "do 2, 3, 4, 1", meaning joystick extras, then cosmetics and achievements, then Swarm extras, then tuning on a phone. Interview answers:
 - **Joystick:** floating or fixed. MOVE shows the game arena so the stick can be dragged into place. Positions are kept separately for Classic (portrait) and Swarm (landscape). Both SPEED and RESPONSE sliders.
@@ -103,7 +113,7 @@ Request: "do 2, 3, 4, 1", meaning joystick extras, then cosmetics and achievemen
   - 4 exclusives: Rainbow (MARATHON), Pulsar (ECHO MASTER), Prism (LEGEND), Toxic (HARD MODE).
 - **`AchievementCatalog`:** 17 achievements, each with a coin reward.
 - **`ProfileStore`:** one JSON PlayerPrefs entry holding coins, owned and equipped items, achievements and stats, with snapshot and restore for tests.
-- **`Progression`** (owned and ticked by `GameManager`): tracks stats from game events and awards achievements immediately. Coins per run are score ÷ 10 in Classic and score × 2 in Swarm.
+- **`Progression`** (owned and ticked by `GameManager`): tracks stats from game events and awards achievements immediately. Coins per run are score ÷ 20 in Classic and score × 1 in Swarm (halved after feedback 2, see below).
 - **UI:** coin counter, SHOP and trophy buttons on the menu; a SHOP screen with category tabs, cards and buy/equip; an ACHIEVEMENTS screen as a scrolling list with progress bars; an "ACHIEVEMENT UNLOCKED" toast; "+N COINS" on game over.
 - **Visuals:**
   - `PlayerSkin` applies the colour (Prism cycles hues), shape and trail style. Sparkle uses a particle emitter; Dotted uses a repeating texture.
@@ -192,7 +202,7 @@ Request: "do research and optimize joystick as much as you can, then optimize th
   - A fixed pool of 30 `SwarmEcho` instances: the Classic echo look plus a fading trail.
   - Each orb collected gives an echo with `EchoPlayback.SetDelay(pickupTime + 1.5, 1.5)`. It warns at the start point for 1.5 s, harmless, then replays the run from t = 0.
   - Collision is swept against every active echo.
-  - One orb is always on the field: it respawns at once, at least 3 units from the player and 1.6 from every echo, falling back to the best spot if the arena is crowded.
+  - One orb is always on the field: it respawns at once, at least 3 units (now 4.5) from the player and 1.6 from every echo, falling back to the best spot if the arena is crowded.
 - **Landscape:**
   - `ArenaLayout.Compute(..., landscape)`: the height is fixed at 8 and the width adapts (1.2–2.2×).
   - `Arena.Landscape` re-lays the arena out at once.

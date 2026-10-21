@@ -34,6 +34,6 @@ Echo Run is a 2D portrait Android arcade game. The player's past movement replay
 - Test APK (Editor closed; takes about 7 min and writes `Builds/EchoRun.apk`, debug-signed):
   `"C:\Program Files\Unity\Hub\Editor\6000.4.2f1\Editor\Unity.exe" -batchmode -nographics -projectPath . -buildTarget Android -executeMethod EchoRun.EditorTools.AndroidBuild.BuildApkFromCommandLine -logFile Logs/batch_android.log -quit`
 - Audio: `python Tools/generate_audio.py` regenerates `Assets/Audio` (the WAVs are generated; don't hand-edit them). Batch mode has no audio output, so tests check `AudioManager`'s bookkeeping (`TimesPlayed`, `LayerVolume`, `MusicCutoff`).
-- Tests (Editor closed, no `-quit`): add `-runTests -testPlatform EditMode|PlayMode -testResults Logs/<platform>-results.xml` to the batch command. Tests live in `Assets/Tests/{EditMode,PlayMode}`.
+- Tests (Editor closed, no `-quit`): add `-runTests -testPlatform EditMode|PlayMode -testResults Logs/<platform>-results.xml` to the batch command. **Run PlayMode without `-nographics`**: `RunCaptureTests` renders, and under `-nographics` Unity crashes natively in URP (no results file). Tests live in `Assets/Tests/{EditMode,PlayMode}`.
 - Layout previews (Editor closed, without `-nographics`): `-executeMethod EchoRun.EditorTools.PreviewCapture.CaptureFromCommandLine`, then look at `Logs/Previews/*.png`.
 - When the Editor is open, read its log at `%LOCALAPPDATA%\Unity\Editor\Editor.log` for compile errors (`error CS`).

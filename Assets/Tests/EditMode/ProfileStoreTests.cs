@@ -94,8 +94,8 @@ namespace EchoRun.Tests
         [Test]
         public void RunCoinsFollowTheMediumPace()
         {
-            Assert.AreEqual(30, Progression.CoinsFor(GameMode.Classic, 300));
-            Assert.AreEqual(24, Progression.CoinsFor(GameMode.Swarm, 12));
+            Assert.AreEqual(15, Progression.CoinsFor(GameMode.Classic, 300));
+            Assert.AreEqual(12, Progression.CoinsFor(GameMode.Swarm, 12));
         }
     }
 }

@@ -170,7 +170,9 @@ namespace EchoRun.Tests
 
             // Near miss: stand clear while the echoes appear at the start point, then brush past them.
             game.Player.ResetTo(new Vector2(2.5f, 0f));
-            yield return WaitUntilOrFail(() => game.Swarm.ActiveCount == 2, 3f, "the echoes");
+            // The second echo is queued swarmEchoMinGap behind the first.
+            yield return WaitUntilOrFail(() => game.Swarm.ActiveCount == 2,
+                game.Config.swarmEchoWarnSeconds + game.Config.swarmEchoMinGap + 1f, "the echoes");
             yield return null;
             int nearMisses = 0;
             game.Swarm.NearMiss += () => nearMisses++;

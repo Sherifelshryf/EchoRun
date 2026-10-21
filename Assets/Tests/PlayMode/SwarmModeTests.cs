@@ -289,6 +289,8 @@ namespace EchoRun.Tests
             Collectible next = ActiveOrb();
             Assert.IsNotNull(next, "a new orb appears at once");
             Assert.GreaterOrEqual((next.Position - game.Player.Position).magnitude, game.Config.swarmOrbMinDistanceFromPlayer - 1e-3f);
+            Assert.GreaterOrEqual((next.Position - startPoint).magnitude, game.Config.swarmOrbMinDistanceFromStart - 1e-3f,
+                "never next to the start point, where echoes emerge");
 
             // Once active it replays the run from its start, exactly `Delay` behind.
             yield return WaitUntilOrFail(() => echo.Phase == EchoPhase.Active, 3f, "the echo to appear");
@@ -304,7 +306,8 @@ namespace EchoRun.Tests
             CollectOrbNow();
             yield return WaitUntilOrFail(() => game.Score == 2, 1f, "the second orb");
             Assert.AreEqual(2, game.Swarm.Count);
-            Assert.Greater(game.Swarm.EchoAt(1).Delay, echo.Delay);
+            Assert.GreaterOrEqual(game.Swarm.EchoAt(1).Delay - echo.Delay, game.Config.swarmEchoMinGap - 1e-3f,
+                "a quick second orb queues its echo a gap behind the first");
             Assert.AreEqual(2 + nearMisses, game.Sound.TimesPlayed(Sfx.Tick), "only the two Swarm warnings (and any near-miss ticks), no Classic countdown");
         }
 

@@ -122,6 +122,8 @@ namespace EchoRun
                 hiddenPanel.SetActive(false);
             }
 
+            // The JOYSTICK switch only applies to Classic; Swarm always steers with the stick.
+            joystickToggle.transform.parent.gameObject.SetActive(game.Mode == GameMode.Classic);
             settingsPanel.SetActive(true);
         }
 
@@ -206,12 +208,14 @@ namespace EchoRun
 
         private void OnJoystickChanged(bool on)
         {
-            SettingsStore.Joystick = on;
-            // Takes effect at once in a paused Classic run (Swarm always uses the joystick).
-            if (game.Mode == GameMode.Classic)
+            // Only shown in Classic; takes effect at once in a paused run.
+            if (game.Mode != GameMode.Classic)
             {
-                game.Player.UseJoystick = on;
+                return;
             }
+
+            SettingsStore.Joystick = on;
+            game.Player.UseJoystick = on;
         }
 
         private void OnFixedStickChanged(bool on)

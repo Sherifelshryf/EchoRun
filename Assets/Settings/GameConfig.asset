@@ -38,8 +38,10 @@ MonoBehaviour:
   swarmEchoWarnSeconds: 1.5
   swarmMaxEchoes: 30
   swarmOrbScore: 1
-  swarmOrbMinDistanceFromPlayer: 3
+  swarmEchoMinGap: 3
+  swarmOrbMinDistanceFromPlayer: 4.5
   swarmOrbMinDistanceFromEchoes: 1.6
+  swarmOrbMinDistanceFromStart: 2.5
   swarmHistorySeconds: 600
   swarmNearMissMargin: 0.45
   swarmNearMissScore: 1

@@ -6,7 +6,8 @@ namespace EchoRun
     /// <summary>
     /// Swarm mode rules. One energy orb is on the field at a time. Every orb collected adds an echo: after a short
     /// warning at the run's start point it appears there and replays your whole run from the beginning, as late
-    /// as the moment it appeared. Echoes pile up; touching any active one ends the run.
+    /// as the moment it appeared. Echoes arrive at least swarmEchoMinGap apart, so a fast orb streak doesn't bunch
+    /// them right behind you. Echoes pile up; touching any active one ends the run.
     /// Ticked by GameManager in the gameplay frame order; echoes come from a fixed pool built by the scene builder.
     /// </summary>
     public class SwarmMode : MonoBehaviour
@@ -25,6 +26,8 @@ namespace EchoRun
         private bool[] nearMissArmed;
         private int count;
         private float lastOrbTime = float.NegativeInfinity;
+        private float lastEchoDelay = float.NegativeInfinity;
+        private Vector2 startPoint;
         private System.Random rng = new System.Random(1);
 
         /// <summary>A new echo started its warning at the start point.</summary>
@@ -95,6 +98,9 @@ namespace EchoRun
             ActiveCount = 0;
             Combo = 1;
             lastOrbTime = float.NegativeInfinity;
+            lastEchoDelay = float.NegativeInfinity;
+            // GameManager places the player on the start point before resetting the swarm.
+            startPoint = player.Position;
         }
 
         /// <summary>
@@ -106,7 +112,9 @@ namespace EchoRun
             if (count < pool.Length)
             {
                 EchoPlayback echo = pool[count++];
-                echo.SetDelay(runTime + config.swarmEchoWarnSeconds, config.swarmEchoWarnSeconds, runTime);
+                // Queued behind the previous echo if it is still close: its warning starts once the gap is up.
+                lastEchoDelay = Mathf.Max(runTime + config.swarmEchoWarnSeconds, lastEchoDelay + config.swarmEchoMinGap);
+                echo.SetDelay(lastEchoDelay, config.swarmEchoWarnSeconds, runTime);
                 EchoSpawned?.Invoke(echo);
             }
 
@@ -256,7 +264,8 @@ namespace EchoRun
             return false;
         }
 
-        // A random spot clear of the walls, far enough from the player and every echo (including ones still warning).
+        // A random spot clear of the walls, far enough from the player, the start point and every echo (including
+        // ones still warning).
         private Vector2 FindOrbSpot()
         {
             Rect b = arena.Bounds;
@@ -278,14 +287,17 @@ namespace EchoRun
                     }
                 }
 
-                if (fromPlayer >= config.swarmOrbMinDistanceFromPlayer && fromEchoes >= config.swarmOrbMinDistanceFromEchoes)
+                float fromStart = (spot - startPoint).magnitude;
+                if (fromPlayer >= config.swarmOrbMinDistanceFromPlayer && fromEchoes >= config.swarmOrbMinDistanceFromEchoes
+                    && fromStart >= config.swarmOrbMinDistanceFromStart)
                 {
                     return spot;
                 }
 
                 // Remember the least-bad spot in case the arena is crowded.
                 float score = Mathf.Min(fromPlayer / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromPlayer),
-                    fromEchoes / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromEchoes));
+                    Mathf.Min(fromEchoes / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromEchoes),
+                        fromStart / Mathf.Max(0.01f, config.swarmOrbMinDistanceFromStart)));
                 if (score > bestScore)
                 {
                     bestScore = score;

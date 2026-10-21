@@ -259,6 +259,18 @@ namespace EchoRun.Tests
             game.Resume();
             Assert.IsFalse(IsShown("UI/SafeArea/SettingsPanel"), "resuming closes settings");
 
+            // The JOYSTICK switch is Classic-only: hidden in Swarm, which always uses the stick.
+            game.ReturnToMenu();
+            ButtonAt("UI/SafeArea/MenuPanel/SettingsButton").onClick.Invoke();
+            Assert.IsTrue(IsShown("UI/SafeArea/SettingsPanel/ControlsTab/Card JOYSTICK"));
+            ButtonAt("UI/SafeArea/SettingsPanel/DoneButton").onClick.Invoke();
+            game.SetGameMode(GameMode.Swarm);
+            ButtonAt("UI/SafeArea/MenuPanel/SettingsButton").onClick.Invoke();
+            Assert.IsFalse(IsShown("UI/SafeArea/SettingsPanel/ControlsTab/Card JOYSTICK"));
+            Assert.IsTrue(IsShown("UI/SafeArea/SettingsPanel/ControlsTab/Card FIXED STICK"));
+            ButtonAt("UI/SafeArea/SettingsPanel/DoneButton").onClick.Invoke();
+            game.SetGameMode(GameMode.Classic);
+
             // Remembered after reloading the scene.
             yield return LoadGame();
             Slider reloaded = null;
