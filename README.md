@@ -22,6 +22,7 @@ A one-thumb, portrait, 2D survival arcade game for Android. You steer a glowing 
 - **Classic** (portrait): one echo replays your path 5 s late. There are energy cells, sparks the echo collects, power-ups, and three difficulties.
 - **Swarm** (landscape, joystick): one orb at a time, worth 1 point each. Every orb adds an echo: after a 1.5 s warning at the run's start point, it appears there and replays your whole run from the beginning, as late as the moment it appeared. Echoes pile up, and touching any of them ends the run ("CAUGHT"). Swarm has its own best score.
 - Pick the mode with CLASSIC / SWARM on the menu. The choice is remembered.
+- **Swarm extras:** a near miss with an echo scores +1 ("CLOSE!"); quick orb chains build a combo up to x5; and a rare white CLEAR orb removes your oldest echo.
 
 ## Controls
 - Android: hold and drag a finger, and the orb steers toward it. Lift the finger and the orb stops.
@@ -125,7 +126,15 @@ Designed with the developer in an interview (2026-10-19). All values live in `Ga
 ## Sound and settings
 - **Audio** is original and synthesized by `python Tools/generate_audio.py`, which needs numpy and scipy. Rerun it after changing a sound, then rebuild the scene. Effect names match the `Sfx` enum, and music layers match `MusicLayer`.
 - **`AudioManager`** plays the effects and mixes the four synthwave stems by run intensity. It muffles music while paused and bends the pitch during slow motion.
-- **Settings** (gear on the menu, SETTINGS in the pause menu): Sound and Music volume, Vibration, Glow, Joystick for Classic, and STICK SIZE (50–200%). They're saved in PlayerPrefs through `SettingsStore`.
+- **Settings** (gear on the menu, SETTINGS in the pause menu):
+  - GENERAL: Sound and Music volume, Vibration, Glow, SHOW FPS.
+  - CONTROLS: Joystick for Classic, FIXED STICK (with MOVE to place it on the arena, separately for Classic and Swarm), STICK SIZE (50–200%), SPEED (70–140%) and RESPONSE (gentle–snappy). They're saved in PlayerPrefs through `SettingsStore`.
+
+## Coins, shop and achievements
+- Every finished run pays coins: Classic score ÷ 10, Swarm score × 2. The total shows on the menu, and the run's coins on game over.
+- **SHOP** (bag button on the menu): orb colours, trails, orb shapes and arena themes. Tap an owned item to equip it, or an affordable one to buy and equip it. Four looks can only be earned through achievements.
+- **ACHIEVEMENTS** (trophy button): 17 goals across both modes, with progress bars. Earning one shows a toast and gives coins, and sometimes an exclusive look.
+- Data lives in `CosmeticCatalog`, `AchievementCatalog`, `ProfileStore` (one JSON PlayerPrefs entry) and `Progression`.
 
 ## Ads
 Not implemented yet (Phase 7). The game will compile and run with ads disabled.

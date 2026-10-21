@@ -104,6 +104,15 @@ namespace EchoRun
         [Min(0f)] public float swarmOrbMinDistanceFromEchoes = 1.6f;
         [Tooltip("Recorded history kept for Swarm echoes (each replays the run from its start).")]
         [Min(10f)] public float swarmHistorySeconds = 600f;
+        [Tooltip("Near miss: passing within this distance of an echo's hit range without touching it.")]
+        [Min(0.05f)] public float swarmNearMissMargin = 0.45f;
+        public int swarmNearMissScore = 1;
+        [Tooltip("Orbs collected within this many seconds of each other build a combo (x2, x3, ...).")]
+        [Min(0.2f)] public float swarmComboWindow = 2.5f;
+        [Range(1, 10)] public int swarmMaxCombo = 5;
+        [Tooltip("Chance that a rare clear orb (removes your oldest echo) appears after a pickup, once 3+ echoes are out.")]
+        [Range(0f, 1f)] public float swarmClearOrbChance = 0.22f;
+        [Range(1, 30)] public int swarmClearOrbMinEchoes = 3;
 
         [Header("Echo")]
         [Tooltip("Seconds between the player's movement and the echo replaying it.")]

@@ -67,6 +67,19 @@ namespace EchoRun
 
         [Header("Settings")]
         [SerializeField] private SettingsController settings;
+
+        [Header("Progression")]
+        [SerializeField] private ShopController shop;
+        [SerializeField] private AchievementsController achievements;
+        [SerializeField] private ToastView toast;
+        [Tooltip("Coin total on the main menu.")]
+        [SerializeField] private Text coinText;
+        [Tooltip("Coins the run just earned, on the game over screen.")]
+        [SerializeField] private Text coinsEarnedText;
+        [Tooltip("Swarm combo readout in the HUD bar.")]
+        [SerializeField] private GameObject comboRoot;
+        [SerializeField] private Text comboText;
+        [SerializeField] private Image comboFill;
         [Tooltip("Frames-per-second readout, shown when Settings ▸ SHOW FPS is on.")]
         [SerializeField] private Text fpsText;
 
@@ -108,6 +121,8 @@ namespace EchoRun
         private float finalCountAge = float.MaxValue;
         private int finalShown = -1;
         private int shownEchoCount = -1;
+        private int shownCombo = -1;
+        private string[] comboTexts;
         private float fpsTime;
         private int fpsFrames;
         private string classicCause;
@@ -160,6 +175,17 @@ namespace EchoRun
             }
 
             settings.Initialize(game, cam);
+            shop.Initialize(game);
+            achievements.Initialize(game);
+            toast.Initialize(game);
+            comboTexts = new string[game.Config.swarmMaxCombo + 1];
+            for (int i = 2; i < comboTexts.Length; i++)
+            {
+                comboTexts[i] = "COMBO x" + i;
+            }
+
+            ProfileStore.Changed += ShowCoins;
+            ShowCoins();
             classicCause = gameOverCause.text;
             joystickParent = (RectTransform)joystickRoot.parent;
             for (int i = 0; i < modeButtons.Length; i++)
@@ -176,6 +202,8 @@ namespace EchoRun
 
         private void OnDestroy()
         {
+            // Static event: always unsubscribe (the GameManager may already be destroyed during scene unload).
+            ProfileStore.Changed -= ShowCoins;
             if (game != null)
             {
                 game.StateChanged -= OnStateChanged;
@@ -233,6 +261,7 @@ namespace EchoRun
 
             UpdateEchoCues();
             UpdateSwarm();
+            UpdateCombo();
             UpdateJoystick();
             UpdateFps();
             UpdatePowerUps();
@@ -249,6 +278,7 @@ namespace EchoRun
                     : classicCause;
                 finalShown = -1;
                 bestText.text = "BEST  " + game.BestScore;
+                coinsEarnedText.text = "+" + game.Progression.CoinsThisRun + " COINS";
                 newBestBadge.SetActive(game.IsNewBest);
                 bool unlocked = game.NewlyUnlocked.HasValue;
                 unlockText.gameObject.SetActive(unlocked);
@@ -550,6 +580,37 @@ namespace EchoRun
 
             difficultyRow.SetActive(mode == GameMode.Classic);
             difficultyHint.text = mode == GameMode.Swarm ? swarmDescription : game.Config.GetDifficulty(game.DifficultyIndex).description;
+        }
+
+        private void ShowCoins()
+        {
+            coinText.text = TextCache.Number(ProfileStore.Coins);
+        }
+
+        // Swarm: "COMBO x3" with a bar draining until the combo resets.
+        private void UpdateCombo()
+        {
+            SwarmMode swarm = game.Swarm;
+            int combo = game.Mode == GameMode.Swarm && game.IsRunActive ? swarm.Combo : 1;
+            bool show = combo > 1;
+            if (comboRoot.activeSelf != show)
+            {
+                comboRoot.SetActive(show);
+            }
+
+            if (!show)
+            {
+                shownCombo = -1;
+                return;
+            }
+
+            if (combo != shownCombo)
+            {
+                shownCombo = combo;
+                comboText.text = comboTexts[Mathf.Clamp(combo, 2, comboTexts.Length - 1)];
+            }
+
+            comboFill.rectTransform.anchorMax = new Vector2(swarm.ComboTimeLeft(game.ElapsedTime), 1f);
         }
 
         // Average frame rate over half a second (real time, so it also reads right while paused).

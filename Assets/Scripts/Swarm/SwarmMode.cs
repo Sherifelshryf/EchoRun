@@ -21,7 +21,10 @@ namespace EchoRun
         private EchoPlayback[] pool;
         private Vector2[] previous;
         private bool[] wasActive;
+        private bool[] cleared;
+        private bool[] nearMissArmed;
         private int count;
+        private float lastOrbTime = float.NegativeInfinity;
         private System.Random rng = new System.Random(1);
 
         /// <summary>A new echo started its warning at the start point.</summary>
@@ -29,6 +32,24 @@ namespace EchoRun
 
         /// <summary>An echo appeared and is now dangerous.</summary>
         public event Action<EchoPlayback> EchoActivated;
+
+        /// <summary>The player passed very close to an active echo without touching it.</summary>
+        public event Action NearMiss;
+
+        /// <summary>The orb combo grew (2 = x2, ...).</summary>
+        public event Action<int> ComboChanged;
+
+        /// <summary>The clear orb removed this echo (at its position).</summary>
+        public event Action<Vector2> EchoCleared;
+
+        /// <summary>Current orb combo multiplier (1 = none).</summary>
+        public int Combo { get; private set; } = 1;
+
+        /// <summary>Fraction (1..0) of the combo window left before the combo resets.</summary>
+        public float ComboTimeLeft(float runTime)
+        {
+            return Combo <= 1 ? 0f : Mathf.Clamp01(1f - (runTime - lastOrbTime) / config.swarmComboWindow);
+        }
 
         /// <summary>Echoes added this run (warning or active).</summary>
         public int Count => count;
@@ -48,6 +69,8 @@ namespace EchoRun
             pool = new EchoPlayback[size];
             previous = new Vector2[size];
             wasActive = new bool[size];
+            cleared = new bool[size];
+            nearMissArmed = new bool[size];
             for (int i = 0; i < size; i++)
             {
                 pool[i] = echoes[i];
@@ -64,14 +87,21 @@ namespace EchoRun
             {
                 pool[i].ResetEcho();
                 wasActive[i] = false;
+                cleared[i] = false;
+                nearMissArmed[i] = false;
             }
 
             count = 0;
             ActiveCount = 0;
+            Combo = 1;
+            lastOrbTime = float.NegativeInfinity;
         }
 
-        /// <summary>Call when the player collects the orb: queue the next echo and place a new orb.</summary>
-        public void OnOrbCollected(float runTime)
+        /// <summary>
+        /// Call when the player collects the orb: queue the next echo, update the combo, maybe offer a clear orb.
+        /// Returns the combo multiplier for this orb's points.
+        /// </summary>
+        public int OnOrbCollected(float runTime)
         {
             if (count < pool.Length)
             {
@@ -79,14 +109,105 @@ namespace EchoRun
                 echo.SetDelay(runTime + config.swarmEchoWarnSeconds, config.swarmEchoWarnSeconds, runTime);
                 EchoSpawned?.Invoke(echo);
             }
+
+            Combo = runTime - lastOrbTime <= config.swarmComboWindow ? Mathf.Min(Combo + 1, config.swarmMaxCombo) : 1;
+            lastOrbTime = runTime;
+            if (Combo > 1)
+            {
+                ComboChanged?.Invoke(Combo);
+            }
+
+            if (ActiveCount >= config.swarmClearOrbMinEchoes && !ClearOrbOnField() && rng.NextDouble() < config.swarmClearOrbChance)
+            {
+                collectibles.SpawnPowerUpAt(PowerUpType.ClearEcho, FindOrbSpot(), runTime);
+            }
+
+            return Combo;
+        }
+
+        /// <summary>The clear orb was collected: the oldest echo still out disappears.</summary>
+        public void ClearOldest()
+        {
+            for (int i = 0; i < count; i++)
+            {
+                if (!cleared[i])
+                {
+                    cleared[i] = true;
+                    Vector2 at = pool[i].Position;
+                    bool wasDangerous = pool[i].IsDangerous;
+                    pool[i].ResetEcho();
+                    if (wasDangerous)
+                    {
+                        ActiveCount = Mathf.Max(0, ActiveCount - 1);
+                    }
+
+                    EchoCleared?.Invoke(at);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Counts near misses this frame: passing within the near-miss margin of an active echo (re-armed once the
+        /// player is clearly away again). Call after the collision check.
+        /// </summary>
+        public int CheckNearMisses(Vector2 playerPosition, float hitDistance)
+        {
+            int misses = 0;
+            float close = hitDistance + config.swarmNearMissMargin;
+            float rearm = close + 0.6f;
+            for (int i = 0; i < count; i++)
+            {
+                if (cleared[i] || !pool[i].IsDangerous)
+                {
+                    continue;
+                }
+
+                float distance = (pool[i].Position - playerPosition).magnitude;
+                if (nearMissArmed[i] && distance < close)
+                {
+                    nearMissArmed[i] = false;
+                    misses++;
+                    NearMiss?.Invoke();
+                }
+                else if (distance > rearm)
+                {
+                    nearMissArmed[i] = true;
+                }
+            }
+
+            return misses;
+        }
+
+        private bool ClearOrbOnField()
+        {
+            for (int i = 0; i < collectibles.PowerUpOrbs.Count; i++)
+            {
+                if (collectibles.PowerUpOrbs[i].IsActive)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Advances every echo and keeps one orb on the field.</summary>
         public void Tick(float runTime, float deltaTime)
         {
             ActiveCount = 0;
+            if (Combo > 1 && runTime - lastOrbTime > config.swarmComboWindow)
+            {
+                Combo = 1;
+            }
+
             for (int i = 0; i < count; i++)
             {
+                if (cleared[i])
+                {
+                    continue;
+                }
+
                 EchoPlayback echo = pool[i];
                 previous[i] = echo.Position;
                 echo.Tick(runTime, deltaTime, false);
@@ -96,8 +217,9 @@ namespace EchoRun
                     ActiveCount++;
                     if (!wasActive[i])
                     {
-                        // Just appeared: no meaningful previous position to sweep from.
+                        // Just appeared: no meaningful previous position to sweep from; near misses arm once clear.
                         previous[i] = echo.Position;
+                        nearMissArmed[i] = false;
                         EchoActivated?.Invoke(echo);
                     }
                 }
@@ -125,7 +247,7 @@ namespace EchoRun
         {
             for (int i = 0; i < count; i++)
             {
-                if (pool[i].IsDangerous && CollisionMath.MovingWithin(playerFrom, playerTo, previous[i], pool[i].Position, hitDistance))
+                if (!cleared[i] && pool[i].IsDangerous && CollisionMath.MovingWithin(playerFrom, playerTo, previous[i], pool[i].Position, hitDistance))
                 {
                     return true;
                 }
@@ -150,7 +272,10 @@ namespace EchoRun
                 float fromEchoes = float.MaxValue;
                 for (int i = 0; i < count; i++)
                 {
-                    fromEchoes = Mathf.Min(fromEchoes, (spot - pool[i].Position).magnitude);
+                    if (!cleared[i])
+                    {
+                        fromEchoes = Mathf.Min(fromEchoes, (spot - pool[i].Position).magnitude);
+                    }
                 }
 
                 if (fromPlayer >= config.swarmOrbMinDistanceFromPlayer && fromEchoes >= config.swarmOrbMinDistanceFromEchoes)

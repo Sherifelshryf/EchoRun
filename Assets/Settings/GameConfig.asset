@@ -41,6 +41,12 @@ MonoBehaviour:
   swarmOrbMinDistanceFromPlayer: 3
   swarmOrbMinDistanceFromEchoes: 1.6
   swarmHistorySeconds: 600
+  swarmNearMissMargin: 0.45
+  swarmNearMissScore: 1
+  swarmComboWindow: 2.5
+  swarmMaxCombo: 5
+  swarmClearOrbChance: 0.22
+  swarmClearOrbMinEchoes: 3
   echoDelay: 5
   echoSampleInterval: 0.01
   echoHistoryBufferSeconds: 1
@@ -97,6 +103,11 @@ MonoBehaviour:
     description: Everything, including your echo, slows down.
     duration: 3
     color: {r: 0.35, g: 0.6, b: 1, a: 1}
+  - type: 7
+    displayName: CLEAR
+    description: Removes your oldest echo (Swarm).
+    duration: 0
+    color: {r: 1, g: 1, b: 1, a: 1}
   powerUpUnlockOrder: 00000000010000000200000004000000050000000300000006000000
   shieldMeterCells: 8
   powerUpOrbInterval: 12

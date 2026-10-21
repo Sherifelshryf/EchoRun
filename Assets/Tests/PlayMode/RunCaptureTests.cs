@@ -103,7 +103,29 @@ namespace EchoRun.Tests
                 GameObject.Find("UI/SafeArea/MenuPanel/SettingsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
                 yield return new WaitForSecondsRealtime(0.4f);
                 Capture("00c_settings");
+                GameObject.Find("UI/SafeArea/SettingsPanel/Tab CONTROLS").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.2f);
+                Capture("00d_settings_controls");
                 GameObject.Find("UI/SafeArea/SettingsPanel/DoneButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+
+                // Shop and achievements, with some coins and progress so the cards show every state.
+                string profile = ProfileStore.Snapshot();
+                ProfileStore.AddCoins(130);
+                ProfileStore.AddStat(AchievementStat.TotalCells, 42);
+                ProfileStore.AddAchievement("firstrun");
+                GameObject.Find("UI/SafeArea/MenuPanel/ShopButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.4f);
+                Capture("00e_shop");
+                GameObject.Find("ShopPanel/Tab THEMES").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return null;
+                Capture("00f_shop_themes");
+                GameObject.Find("ShopPanel/BackButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                GameObject.Find("UI/SafeArea/MenuPanel/AchievementsButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(0.4f);
+                Capture("00g_achievements");
+                GameObject.Find("AchievementsPanel/BackButton").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                ProfileStore.Restore(profile);
                 yield return null;
 
                 game.EchoCollisionEnabled = false;

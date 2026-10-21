@@ -249,6 +249,8 @@ namespace EchoRun.Tests
             game.StartRun();
             yield return null;
 
+            int nearMisses = 0;
+            game.Swarm.NearMiss += () => nearMisses++;
             Assert.IsTrue(game.Arena.Landscape, "Swarm lays the arena on its side");
             Assert.Greater(game.Arena.Bounds.width, game.Arena.Bounds.height);
             Assert.IsTrue(game.Player.UseJoystick, "Swarm always uses the joystick");
@@ -303,7 +305,7 @@ namespace EchoRun.Tests
             yield return WaitUntilOrFail(() => game.Score == 2, 1f, "the second orb");
             Assert.AreEqual(2, game.Swarm.Count);
             Assert.Greater(game.Swarm.EchoAt(1).Delay, echo.Delay);
-            Assert.AreEqual(2, game.Sound.TimesPlayed(Sfx.Tick), "only the two Swarm warnings tick (no Classic countdown)");
+            Assert.AreEqual(2 + nearMisses, game.Sound.TimesPlayed(Sfx.Tick), "only the two Swarm warnings (and any near-miss ticks), no Classic countdown");
         }
 
         [UnityTest]

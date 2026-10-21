@@ -132,6 +132,10 @@ namespace EchoRun
             game.PowerUps.ShieldUsed += OnShieldUsed;
             game.Swarm.EchoSpawned += OnSwarmEchoSpawned;
             game.Swarm.EchoActivated += OnSwarmEchoActivated;
+            game.Swarm.NearMiss += OnNearMiss;
+            game.Swarm.EchoCleared += OnEchoCleared;
+            game.Progression.AchievementUnlocked += OnAchievement;
+            ShopController.Purchased += OnPurchased;
             NeonButtonFx.Pressed += OnButtonPressed;
             SettingsStore.Changed += OnSettingsChanged;
             lastState = game.State;
@@ -140,6 +144,7 @@ namespace EchoRun
         private void OnDestroy()
         {
             NeonButtonFx.Pressed -= OnButtonPressed;
+            ShopController.Purchased -= OnPurchased;
             SettingsStore.Changed -= OnSettingsChanged;
             if (game != null)
             {
@@ -151,6 +156,9 @@ namespace EchoRun
                 game.PowerUps.ShieldUsed -= OnShieldUsed;
                 game.Swarm.EchoSpawned -= OnSwarmEchoSpawned;
                 game.Swarm.EchoActivated -= OnSwarmEchoActivated;
+                game.Swarm.NearMiss -= OnNearMiss;
+                game.Swarm.EchoCleared -= OnEchoCleared;
+                game.Progression.AchievementUnlocked -= OnAchievement;
             }
         }
 
@@ -340,6 +348,26 @@ namespace EchoRun
         private void OnSwarmEchoActivated(EchoPlayback echo)
         {
             Play(Sfx.EchoArrive, 1.1f, 0.6f);
+        }
+
+        private void OnNearMiss()
+        {
+            Play(Sfx.Tick, 1.7f, 0.8f);
+        }
+
+        private void OnEchoCleared(Vector2 position)
+        {
+            Play(Sfx.Ghost);
+        }
+
+        private void OnAchievement(Achievement achievement)
+        {
+            Play(Sfx.Unlock);
+        }
+
+        private void OnPurchased(CosmeticItem item)
+        {
+            Play(Sfx.ScoreDouble);
         }
 
         private void OnShieldGained()

@@ -65,6 +65,7 @@ namespace EchoRun
         private float deathSlowMoRemaining;
         private float ignoreFocusLossUntil;
         private int displayRefreshRate = 60;
+        private string appliedTheme;
 
         public RunState State { get; private set; } = RunState.Menu;
 
@@ -86,6 +87,9 @@ namespace EchoRun
         public FeedbackController Feedback => feedback;
         public AudioManager Sound => sound;
         public SwarmMode Swarm => swarm;
+
+        /// <summary>Coins and achievements.</summary>
+        public Progression Progression { get; private set; }
 
         /// <summary>Selected mode (remembered between sessions). Applies from the next run.</summary>
         public GameMode Mode { get; private set; }
@@ -168,8 +172,11 @@ namespace EchoRun
             collectibles.Collected += OnCollected;
             route.Initialize(config, EchoHistory);
             swarm.Initialize(config, arena, EchoHistory, collectibles, player);
+            Progression = new Progression(this);
             feedback.Initialize(this, gameCamera);
             sound.Initialize(this);
+            ProfileStore.Changed += ApplyTheme;
+            ApplyTheme();
 
             ResetRun(false);
             hud.Initialize(this, gameCamera);
@@ -178,6 +185,7 @@ namespace EchoRun
 
         private void OnDestroy()
         {
+            ProfileStore.Changed -= ApplyTheme;
             Time.timeScale = 1f;
         }
 
@@ -284,6 +292,26 @@ namespace EchoRun
             PowerUps.Tick(realDeltaTime);
             UpdateEffectVisuals();
             route.Tick(ElapsedTime, echo.PlaybackTime);
+            Progression.Tick();
+        }
+
+        /// <summary>Equipped arena theme: arena colours, camera background and the reactive background's palette.</summary>
+        private void ApplyTheme()
+        {
+            CosmeticItem theme = ProfileStore.EquippedItem(CosmeticCategory.Theme);
+            if (theme.Id == appliedTheme)
+            {
+                return;
+            }
+
+            appliedTheme = theme.Id;
+            arena.ApplyTheme(theme.Border, theme.Floor, theme.Grid);
+            gameCamera.backgroundColor = theme.Background;
+            Color calm = theme.Grid;
+            calm.a = 1f;
+            Color intense = theme.Border;
+            intense.a = 1f;
+            feedback.Ambience.SetPalette(calm, intense);
         }
 
         // Swarm frame order: echoes, then collision with any of them, then the orb.
@@ -296,8 +324,12 @@ namespace EchoRun
                 return;
             }
 
+            int nearMisses = swarm.CheckNearMisses(player.Position, EchoHitDistance);
+            Score += nearMisses * config.swarmNearMissScore;
+
             collectibles.Tick(ElapsedTime, deltaTime, playerFrom, echoFrom);
             swarm.EnsureOrb(ElapsedTime);
+            Progression.Tick();
         }
 
         private void UpdateEffectVisuals()
@@ -330,9 +362,17 @@ namespace EchoRun
 
             if (Mode == GameMode.Swarm)
             {
-                Score += config.swarmOrbScore;
-                swarm.OnOrbCollected(ElapsedTime);
-                PickupCollected?.Invoke(collectible, byEcho, config.swarmOrbScore);
+                if (collectible.Type == CollectibleType.PowerUp)
+                {
+                    // The rare clear orb: removes the oldest echo, no points.
+                    swarm.ClearOldest();
+                    PickupCollected?.Invoke(collectible, byEcho, 0);
+                    return;
+                }
+
+                int orbPoints = config.swarmOrbScore * swarm.OnOrbCollected(ElapsedTime);
+                Score += orbPoints;
+                PickupCollected?.Invoke(collectible, byEcho, orbPoints);
                 return;
             }
 

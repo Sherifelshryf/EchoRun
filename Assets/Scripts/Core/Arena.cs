@@ -26,6 +26,7 @@ namespace EchoRun
         private int lastPixelHeight;
         private Rect lastSafeArea;
         private bool landscape;
+        private Color borderColor;
 
         /// <summary>Playable area in world space, centred on the origin.</summary>
         public Rect Bounds { get; private set; }
@@ -87,22 +88,33 @@ namespace EchoRun
 
         public void ApplyColors(GameConfig gameConfig)
         {
-            floor.color = gameConfig.arenaFloorColor;
+            ApplyTheme(gameConfig.arenaBorderColor, gameConfig.arenaFloorColor, gridColor);
+        }
+
+        /// <summary>Arena colour theme (cosmetic): border line and glow, floor, and the grid's base colour.</summary>
+        public void ApplyTheme(Color border, Color floorColor, Color gridBase)
+        {
+            borderColor = border;
+            floor.color = floorColor;
+            gridColor = gridBase;
             grid.color = gridColor;
-            Color glowColor = gameConfig.arenaBorderColor;
+            Color glowColor = border;
             glowColor.a *= 0.55f;
             borderGlow.color = glowColor;
             for (int i = 0; i < 4; i++)
             {
-                borders[i].color = gameConfig.arenaBorderColor;
+                borders[i].color = border;
             }
         }
+
+        /// <summary>Current theme border colour (the reactive background tints toward it).</summary>
+        public Color BorderColor => borderColor;
 
         /// <summary>Cosmetic: the reactive background tints the grid and brightens the border glow.</summary>
         public void SetMood(Color grid, float borderGlowAlpha)
         {
             this.grid.color = grid;
-            Color glowColor = config.arenaBorderColor;
+            Color glowColor = borderColor;
             glowColor.a *= borderGlowAlpha;
             borderGlow.color = glowColor;
         }

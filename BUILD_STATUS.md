@@ -81,6 +81,47 @@ Request: "add a gamemode, this, using a joystick to move", with a 20 s landscape
   - Mode select: CLASSIC / SWARM buttons above PLAY, with a separate best score per mode.
   - Echo colour: violet, like Classic.
 
+## Joystick extras, progression and Swarm extras: decisions (2026-10-21)
+Request: "do 2, 3, 4, 1", meaning joystick extras, then cosmetics and achievements, then Swarm extras, then tuning on a phone. Interview answers:
+- **Joystick:** floating or fixed. MOVE shows the game arena so the stick can be dragged into place. Positions are kept separately for Classic (portrait) and Swarm (landscape). Both SPEED and RESPONSE sliders.
+- **Cosmetics:** orb colours, trail styles, orb shapes and arena themes. Unlocked both ways: coins buy most items, and achievements give coins plus some exclusives. Medium coin pace.
+- **Achievements:** about 15 (17 built), with a toast and an ACHIEVEMENTS screen.
+- **Swarm extras:** near-miss bonus, orb combo, and a rare clear orb. Swarm power-ups were not chosen.
+
+## Joystick extras: completed work
+- Settings is split into **GENERAL** (sound, music, vibration, glow, SHOW FPS) and **CONTROLS** tabs. CONTROLS holds the Classic joystick, FIXED STICK + MOVE, STICK SIZE, SPEED (70–140%) and RESPONSE (gentle–snappy, via `JoystickMath.ResponseExponent`).
+- **Fixed stick:** `SettingsStore.FixedStick` plus a normalized position per orientation. It only answers touches within 3 radii, never follows the thumb, and is always shown faintly.
+- **`StickEditor`:** drag anywhere to place the stick, with RESET and DONE. From the menu, CLASSIC and SWARM tabs switch the arena between portrait and landscape (`GameManager.PreviewOrientation`).
+- **SHOW FPS:** a half-second average frame-rate readout under the HUD.
+
+## Progression (coins, shop, achievements): completed work
+- **`CosmeticCatalog`** (24 items):
+  - 9 orb colours, with no violet because that's the echo's danger colour.
+  - 5 trails: Classic, Comet, Dotted, Sparkle, Rainbow.
+  - 5 shapes, none of them the pickup shapes: Classic, Halo, Triangle, Square, Pulsar.
+  - 5 arena themes: Neon, Sunset, Ice, Midnight, Toxic.
+  - 4 exclusives: Rainbow (MARATHON), Pulsar (ECHO MASTER), Prism (LEGEND), Toxic (HARD MODE).
+- **`AchievementCatalog`:** 17 achievements, each with a coin reward.
+- **`ProfileStore`:** one JSON PlayerPrefs entry holding coins, owned and equipped items, achievements and stats, with snapshot and restore for tests.
+- **`Progression`** (owned and ticked by `GameManager`): tracks stats from game events and awards achievements immediately. Coins per run are score ÷ 10 in Classic and score × 2 in Swarm.
+- **UI:** coin counter, SHOP and trophy buttons on the menu; a SHOP screen with category tabs, cards and buy/equip; an ACHIEVEMENTS screen as a scrolling list with progress bars; an "ACHIEVEMENT UNLOCKED" toast; "+N COINS" on game over.
+- **Visuals:**
+  - `PlayerSkin` applies the colour (Prism cycles hues), shape and trail style. Sparkle uses a particle emitter; Dotted uses a repeating texture.
+  - Themes recolour the arena (`Arena.ApplyTheme`), the camera background and the ambience palette.
+  - The echo stays violet.
+- **Sounds:** unlock sting for achievements, "ka-ching" for purchases.
+
+## Swarm extras: completed work
+- **Near miss:** passing within 0.45 of an active echo's hit range without touching it scores +1, shows "CLOSE!" with a burst, a light buzz and a high tick. It re-arms once the player is clearly away.
+- **Orb combo:** orbs within 2.5 s of each other give x2…x5. The HUD shows "COMBO xN" with a draining bar, plus a popup.
+- **Clear orb:** a rare white CLEAR orb (`PowerUpType.ClearEcho`; 22% after a pickup once 3+ echoes are out). It removes the oldest echo with a burst and a sound. The builder adds its definition to `GameConfig`.
+
+## Test-harness findings
+- Static events (`ProfileStore.Changed`) leaked subscriptions twice and broke later tests:
+  - A component on a panel that starts hidden never gets `OnDestroy`. `ShopController` now subscribes in `OnEnable`/`OnDisable`.
+  - The HUD's unsubscribe sat behind a `game != null` check that fails during scene unload. It now always unsubscribes.
+- Rule: unsubscribe from static events unconditionally, and only subscribe from components whose enable/disable or destroy is guaranteed.
+
 ## STICK SIZE setting (2026-10-21)
 - Request: "add a slider in the settings to adjust joystick size".
 - `SettingsStore.JoystickSize` ranges from 0.5 to 2 (1 = default) and is saved. `PlayerController.JoystickRadiusPixels` scales the millimetre size and both limits by it, and reads it every frame, so it applies at once, also from the pause menu.

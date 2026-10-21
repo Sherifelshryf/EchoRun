@@ -29,6 +29,13 @@ namespace EchoRun
         private Color rippleColor;
         private EchoPhase lastEchoPhase;
 
+        /// <summary>Arena theme: the glows drift between a calm and an intense colour.</summary>
+        public void SetPalette(Color calm, Color intense)
+        {
+            calmColor = calm;
+            intenseColor = intense;
+        }
+
         public void Initialize(GameManager gameManager)
         {
             game = gameManager;

@@ -49,6 +49,10 @@ namespace EchoRun
         private RunState lastState;
         private readonly Dictionary<int, string> scorePopupTexts = new Dictionary<int, string>();
         private Camera uiCamera;
+        private string[] comboPopupTexts;
+
+        /// <summary>The reactive background (GameManager sets its palette from the arena theme).</summary>
+        public ArenaAmbience Ambience => ambience;
         private float shakeAge = float.MaxValue;
         private float shakeSeconds;
         private float shakeAmplitude;
@@ -75,7 +79,15 @@ namespace EchoRun
             game.PowerUps.ShieldUsed += OnShieldUsed;
             game.Swarm.EchoSpawned += OnSwarmEchoSpawned;
             game.Swarm.EchoActivated += OnSwarmEchoActivated;
+            game.Swarm.NearMiss += OnNearMiss;
+            game.Swarm.ComboChanged += OnComboChanged;
+            game.Swarm.EchoCleared += OnEchoCleared;
             ambience.Initialize(game);
+            comboPopupTexts = new string[game.Config.swarmMaxCombo + 1];
+            for (int i = 2; i < comboPopupTexts.Length; i++)
+            {
+                comboPopupTexts[i] = "x" + i + " COMBO";
+            }
             Clear();
         }
 
@@ -90,6 +102,9 @@ namespace EchoRun
                 game.PowerUps.ShieldUsed -= OnShieldUsed;
                 game.Swarm.EchoSpawned -= OnSwarmEchoSpawned;
                 game.Swarm.EchoActivated -= OnSwarmEchoActivated;
+                game.Swarm.NearMiss -= OnNearMiss;
+                game.Swarm.ComboChanged -= OnComboChanged;
+                game.Swarm.EchoCleared -= OnEchoCleared;
             }
         }
 
@@ -285,6 +300,28 @@ namespace EchoRun
             Sparkle(echo.Position, game.Config.echoColor, 14, 1f);
             ambience.Ripple(echo.Position, game.Config.echoColor);
             Haptics.Play(HapticKind.Light);
+        }
+
+        // Swarm extras: a close shave, a growing combo and the clear orb removing an echo.
+        private void OnNearMiss()
+        {
+            Burst(game.Player.Position, Color.white, 0.4f, 1.3f, 0.3f);
+            Popup(game.Player.Position + Vector2.up * 0.3f, "CLOSE!", Color.white);
+            Haptics.Play(HapticKind.Light);
+        }
+
+        private void OnComboChanged(int combo)
+        {
+            Popup(game.Player.Position + Vector2.up * 0.6f, comboPopupTexts[Mathf.Clamp(combo, 2, comboPopupTexts.Length - 1)],
+                game.Config.energyCellColor);
+        }
+
+        private void OnEchoCleared(Vector2 position)
+        {
+            Burst(position, Color.white, 0.2f, 2.4f, 0.5f);
+            Sparkle(position, Color.white, 24, 1.3f);
+            Popup(position, "ECHO CLEARED", Color.white);
+            Haptics.Play(HapticKind.Medium);
         }
 
         private static Color WithAlpha(Color color, float alpha)

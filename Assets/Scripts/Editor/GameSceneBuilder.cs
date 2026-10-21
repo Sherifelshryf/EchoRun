@@ -84,6 +84,15 @@ namespace EchoRun.EditorTools
 
             public Sprite IconShield;
             public Sprite IconGear;
+            public Sprite IconTrophy;
+            public Sprite IconShop;
+            public Sprite IconCoin;
+
+            /// <summary>Player orb shapes, in OrbShape order (Classic is the Orb sprite).</summary>
+            public Sprite[] Shapes;
+
+            /// <summary>One dot per tile, for the Dotted trail (repeating texture).</summary>
+            public Sprite TrailDots;
         }
 
         private struct Materials
@@ -98,6 +107,9 @@ namespace EchoRun.EditorTools
 
             /// <summary>Sprites/Default with the soft glow texture, for sparkle particles.</summary>
             public Material Particle;
+
+            /// <summary>Sprites/Default with the repeating dots texture, for the Dotted trail.</summary>
+            public Material TrailDots;
         }
 
         private struct UiRefs
@@ -148,6 +160,7 @@ namespace EchoRun.EditorTools
 
             GameConfig config = LoadOrCreateConfig();
             SpriteSet sprites = GenerateSprites();
+            SetRepeat(sprites.TrailDots);
             Materials materials = LoadOrCreateMaterials(sprites);
 
             float orbDiameter = config.playerRadius * 2f;
@@ -343,6 +356,23 @@ namespace EchoRun.EditorTools
                 EditorUtility.SetDirty(config);
             }
 
+            // Swarm's clear orb needs a definition (name and colour on the orb); add it once if missing.
+            bool hasClear = false;
+            foreach (PowerUpDefinition definition in config.powerUps)
+            {
+                hasClear |= definition.type == PowerUpType.ClearEcho;
+            }
+
+            if (!hasClear)
+            {
+                var list = new List<PowerUpDefinition>(config.powerUps)
+                {
+                    new PowerUpDefinition(PowerUpType.ClearEcho, "CLEAR", "Removes your oldest echo (Swarm).", 0f, Color.white),
+                };
+                config.powerUps = list.ToArray();
+                EditorUtility.SetDirty(config);
+            }
+
             return config;
         }
 
@@ -364,6 +394,7 @@ namespace EchoRun.EditorTools
                 Fx = LoadOrCreateMaterial(FxMaterialPath, fxShader, null),
                 Route = LoadOrCreateMaterial(RouteMaterialPath, fxShader, sprites.LineSoft.texture),
                 Particle = LoadOrCreateMaterial(ParticleMaterialPath, fxShader, sprites.Glow.texture),
+                TrailDots = LoadOrCreateMaterial(MaterialFolder + "/TrailDots.mat", fxShader, sprites.TrailDots.texture),
             };
         }
 
@@ -450,6 +481,47 @@ namespace EchoRun.EditorTools
                     float edge = Mathf.Min(halfWidth - Mathf.Abs(x), 0.86f - y);
                     return Mathf.Clamp01(edge * 64f + 0.5f);
                 }),
+                IconTrophy = WriteSprite("IconTrophy", 128, 128f, (x, y) =>
+                {
+                    float bowl = y <= 0.78f && (x / 0.62f) * (x / 0.62f) + ((y - 0.78f) / 0.85f) * ((y - 0.78f) / 0.85f) <= 1f ? 1f : 0f;
+                    float stem = Mathf.Abs(x) < 0.1f && y > -0.55f && y < 0f ? 1f : 0f;
+                    float foot = Mathf.Abs(x) < 0.45f && y > -0.8f && y <= -0.55f ? 1f : 0f;
+                    float handleRing = Mathf.Abs(new Vector2(Mathf.Abs(x) - 0.62f, y - 0.45f).magnitude - 0.2f) < 0.07f && Mathf.Abs(x) > 0.6f ? 1f : 0f;
+                    return Mathf.Max(Mathf.Max(bowl, stem), Mathf.Max(foot, handleRing));
+                }),
+                IconShop = WriteSprite("IconShop", 128, 128f, (x, y) =>
+                {
+                    float bag = Mathf.Clamp01(0.5f - RoundBox(x, y + 0.2f, 64f, 40f, 10f));
+                    float handle = y > 0.3f && Mathf.Abs(new Vector2(x, y - 0.3f).magnitude - 0.32f) < 0.08f ? 1f : 0f;
+                    return Mathf.Max(bag, handle);
+                }),
+                IconCoin = WriteSprite("IconCoin", 128, 128f, Radial(d =>
+                {
+                    float disk = Mathf.Clamp01((0.92f - d) * 64f);
+                    float groove = Mathf.Clamp01(1f - Mathf.Abs(d - 0.62f) / 0.06f);
+                    return disk * (1f - 0.55f * groove);
+                })),
+                Shapes = new[]
+                {
+                    null, // Classic: the Orb sprite (filled in below)
+                    WriteSprite("ShapeHalo", 128, 128f, Radial(d =>
+                        Mathf.Max(Mathf.Clamp01((0.55f - d) * 64f), Mathf.Clamp01(1f - Mathf.Abs(d - 0.86f) / 0.08f)))),
+                    WriteSprite("ShapeTriangle", 128, 128f, (x, y) =>
+                    {
+                        Vector2 p = new Vector2(x, y + 0.12f);
+                        float edge = Mathf.Max(-p.y, Mathf.Max(Vector2.Dot(p, new Vector2(-0.866f, 0.5f)), Vector2.Dot(p, new Vector2(0.866f, 0.5f))));
+                        return Mathf.Clamp01((0.46f - edge) * 40f);
+                    }),
+                    WriteSprite("ShapeSquare", 128, 128f, (x, y) => Mathf.Clamp01(0.5f - RoundBox(x, y, 64f, 50f, 16f))),
+                    WriteSprite("ShapePulsar", 128, 128f, (x, y) =>
+                    {
+                        float core = Mathf.Clamp01((0.5f - Mathf.Sqrt(x * x + y * y)) * 64f);
+                        float vertical = Mathf.Abs(y) < 0.97f && Mathf.Abs(x) < 0.14f * (1f - Mathf.Abs(y)) ? 1f : 0f;
+                        float horizontal = Mathf.Abs(x) < 0.97f && Mathf.Abs(y) < 0.14f * (1f - Mathf.Abs(x)) ? 1f : 0f;
+                        return Mathf.Max(core, Mathf.Max(vertical, horizontal));
+                    }),
+                },
+                TrailDots = WriteSprite("TrailDots", 64, 64f, Radial(d => Mathf.Clamp01((0.5f - d) * 24f))),
                 // Gear: eight rounded teeth around a ring with a hole.
                 IconGear = WriteSprite("IconGear", 128, 128f, (x, y) =>
                 {
@@ -466,6 +538,17 @@ namespace EchoRun.EditorTools
         /// Signed distance in texture pixels from a rounded box centred in the sprite (negative inside).
         /// x, y are normalised (-1..1); halfTexture is half the texture size, halfBox and radius are in pixels.
         /// </summary>
+        private static void SetRepeat(Sprite sprite)
+        {
+            string path = AssetDatabase.GetAssetPath(sprite);
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.wrapMode != TextureWrapMode.Repeat)
+            {
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.SaveAndReimport();
+            }
+        }
+
         private static float RoundBox(float x, float y, float halfTexture, float halfBox, float radius)
         {
             float qx = Mathf.Abs(x) * halfTexture - (halfBox - radius);
@@ -592,6 +675,7 @@ namespace EchoRun.EditorTools
 
         private static GameObject CreatePlayer(GameConfig config, float diameter, SpriteSet sprites, Materials materials)
         {
+            sprites.Shapes[0] = sprites.Orb;
             GameObject root = CreateOrb("Player", config.playerColor, PlayerOrder, diameter, 0.35f, sprites, materials);
 
             // Short motion trail: purely cosmetic (the echo route line is drawn separately).
@@ -621,7 +705,57 @@ namespace EchoRun.EditorTools
                 ("trail", trail),
                 ("shieldRing", shieldRing),
                 ("body", root.transform.Find("Body").GetComponent<SpriteRenderer>()));
+
+            // Cosmetics: colour, shape and trail style from the player's profile; sparkles for the Sparkle trail.
+            ParticleSystem sparkle = CreateTrailSparkle(root.transform, materials);
+            var skin = root.AddComponent<PlayerSkin>();
+            SetReferences(skin,
+                ("body", root.transform.Find("Body").GetComponent<SpriteRenderer>()),
+                ("glow", root.transform.Find("Glow").GetComponent<SpriteRenderer>()),
+                ("trail", trail),
+                ("sparkle", sparkle),
+                ("trailMaterial", materials.Fx),
+                ("dottedMaterial", materials.TrailDots));
+            SetArray(skin, "shapes", sprites.Shapes);
+            var serializedSkin = new SerializedObject(skin);
+            serializedSkin.FindProperty("diameter").floatValue = diameter;
+            serializedSkin.ApplyModifiedPropertiesWithoutUndo();
             return root;
+        }
+
+        /// <summary>Small glowing specks dropped along the path (only emitting for the Sparkle trail).</summary>
+        private static ParticleSystem CreateTrailSparkle(Transform parent, Materials materials)
+        {
+            var go = new GameObject("TrailSparkle");
+            go.transform.SetParent(parent, false);
+            var system = go.AddComponent<ParticleSystem>();
+            system.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            ParticleSystem.MainModule main = system.main;
+            main.loop = true;
+            main.playOnAwake = true;
+            main.startLifetime = 0.45f;
+            main.startSpeed = 0.3f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.06f, 0.13f);
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 120;
+            ParticleSystem.EmissionModule emission = system.emission;
+            emission.rateOverTime = 0f;
+            emission.rateOverDistance = 0f;
+            ParticleSystem.ShapeModule shape = system.shape;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.08f;
+            ParticleSystem.ColorOverLifetimeModule color = system.colorOverLifetime;
+            color.enabled = true;
+            var fade = new Gradient();
+            fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            color.color = new ParticleSystem.MinMaxGradient(fade);
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = materials.Particle;
+            renderer.sortingOrder = PlayerOrder - 1;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+            return system;
         }
 
         /// <summary>A ghost of the player: hollow shell, faint flickering core, glow, plus the "incoming" cue ring.</summary>

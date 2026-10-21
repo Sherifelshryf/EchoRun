@@ -124,6 +124,7 @@ namespace EchoRun
             if (!AutoSpawn)
             {
                 Animate(cells, runTime);
+                Animate(orbs, runTime);
                 return;
             }
 

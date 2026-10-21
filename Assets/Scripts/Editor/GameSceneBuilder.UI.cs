@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UI;
@@ -130,6 +131,14 @@ namespace EchoRun.EditorTools
             Text activeName = CreateText("Name", active, "", fonts.BodyBold, 26, TextAnchor.UpperRight, Color.white);
             Place(activeName.rectTransform, new Vector2(0f, 0.45f), Vector2.one, Vector2.zero, Vector2.zero);
             Image activeFill = CreateBar("Timer", active, sprites, Color.white, 0f);
+
+            RectTransform combo = CreateRect("Combo", bar);
+            Place(combo, new Vector2(0.53f, 0.08f), new Vector2(1f, 0.47f), Vector2.zero, new Vector2(-34f, 0f));
+            Text comboText = CreateText("Label", combo, "COMBO x2", fonts.Display, 28, TextAnchor.UpperRight, config.energyCellColor);
+            Place(comboText.rectTransform, new Vector2(0f, 0.45f), Vector2.one, Vector2.zero, Vector2.zero);
+            Image comboFill = CreateBar("Timer", combo, sprites, config.energyCellColor, 0f);
+            comboFill.enabled = true;
+            combo.gameObject.SetActive(false);
             active.gameObject.SetActive(false);
 
             // Echo countdown / warning banner just inside the top of the arena.
@@ -225,6 +234,23 @@ namespace EchoRun.EditorTools
                 sprites, false);
             PlaceCentered((RectTransform)howToPlay.transform, new Vector2(0.5f, 0.13f), new Vector2(420f, 90f));
 
+            Button achievementsButton = CreateIconButton("AchievementsButton", menu, sprites.IconTrophy, config.energyCellColor, config, fonts,
+                sprites, new Vector2(-158f, -34f));
+            Button shopButton = CreateIconButton("ShopButton", menu, sprites.IconShop, cyan, config, fonts, sprites, new Vector2(-282f, -34f));
+
+            RectTransform coins = CreateRect("Coins", menu);
+            coins.anchorMin = new Vector2(0f, 1f);
+            coins.anchorMax = new Vector2(0f, 1f);
+            coins.pivot = new Vector2(0f, 1f);
+            coins.sizeDelta = new Vector2(320f, 104f);
+            coins.anchoredPosition = new Vector2(34f, -34f);
+            Image coinIcon = CreateImage("Icon", coins, sprites.IconCoin, config.energyCellColor);
+            PlaceCentered(coinIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(56f, 56f));
+            coinIcon.rectTransform.anchoredPosition = new Vector2(34f, 0f);
+            Text coinText = CreateText("Value", coins, "0", fonts.DisplayBlack, 44, TextAnchor.MiddleLeft, config.energyCellColor);
+            Place(coinText.rectTransform, Vector2.zero, Vector2.one, new Vector2(76f, 0f), Vector2.zero);
+            AddTextShadow(coinText);
+
             // Gear in the top-right corner (above the arena; the HUD bar is hidden on the menu).
             Button gear = CreateNeonButton("SettingsButton", menu, "", SoftWhite, config.backgroundColor, fonts, 30, sprites, false);
             gear.GetComponent<RectTransform>().anchorMin = Vector2.one;
@@ -288,7 +314,10 @@ namespace EchoRun.EditorTools
             newBest.gameObject.SetActive(false);
 
             Text unlock = CreateText("UnlockText", gameOver, "", fonts.BodyBold, 34, TextAnchor.MiddleCenter, Color.white);
-            PlaceCentered(unlock.rectTransform, new Vector2(0.5f, 0.355f), new Vector2(980f, 130f));
+            PlaceCentered(unlock.rectTransform, new Vector2(0.5f, 0.372f), new Vector2(980f, 110f));
+            Text coinsEarned = CreateText("CoinsEarned", gameOver, "+0 COINS", fonts.Display, 34, TextAnchor.MiddleCenter, config.energyCellColor);
+            PlaceCentered(coinsEarned.rectTransform, new Vector2(0.5f, 0.306f), new Vector2(800f, 50f));
+            AddTextShadow(coinsEarned);
             AddTextShadow(unlock);
             unlock.gameObject.SetActive(false);
 
@@ -415,6 +444,10 @@ namespace EchoRun.EditorTools
             resumeCount.gameObject.SetActive(false);
 
             // Full-screen impact flash, on top of everything, never blocks input.
+            ShopController shop = CreateShop(safeArea, menu, shopButton, config, fonts, sprites);
+            AchievementsController achievementsScreen = CreateAchievements(safeArea, menu, achievementsButton, config, fonts, sprites);
+            ToastView toast = CreateToast(safeArea, config, fonts, sprites);
+
             RectTransform joystickRoot = CreateRect("Joystick", canvasGo.transform);
             AddSubCanvas(joystickRoot, false);
             var joystickGroup = joystickRoot.gameObject.AddComponent<CanvasGroup>();
@@ -468,6 +501,14 @@ namespace EchoRun.EditorTools
                 ("joystickGroup", joystickGroup),
                 ("settings", settings),
                 ("fpsText", fpsText),
+                ("shop", shop),
+                ("achievements", achievementsScreen),
+                ("toast", toast),
+                ("coinText", coinText),
+                ("coinsEarnedText", coinsEarned),
+                ("comboRoot", combo.gameObject),
+                ("comboText", comboText),
+                ("comboFill", comboFill),
                 ("bestText", best),
                 ("newBestBadge", newBest.gameObject),
                 ("pauseButton", pauseButton),
@@ -539,6 +580,355 @@ namespace EchoRun.EditorTools
             slider.maxValue = max;
             slider.value = initial;
             return slider;
+        }
+
+        /// <summary>Square neon button with an icon, anchored to the top-right corner of its parent.</summary>
+        private static Button CreateIconButton(string name, RectTransform parent, Sprite icon, Color color, GameConfig config, UiFonts fonts,
+            SpriteSet sprites, Vector2 offsetFromTopRight)
+        {
+            Button button = CreateNeonButton(name, parent, "", color, config.backgroundColor, fonts, 30, sprites, false);
+            var rect = (RectTransform)button.transform;
+            rect.anchorMin = Vector2.one;
+            rect.anchorMax = Vector2.one;
+            rect.pivot = Vector2.one;
+            rect.sizeDelta = new Vector2(104f, 104f);
+            rect.anchoredPosition = offsetFromTopRight;
+            Image image = CreateImage("Icon", button.transform, icon, color);
+            PlaceCentered(image.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(58f, 58f));
+            return button;
+        }
+
+        private static readonly string[] CategoryTabNames = { "COLOURS", "TRAILS", "SHAPES", "THEMES" };
+
+        /// <summary>SHOP screen: coins, four category tabs and a 3x3 grid of item cards per category.</summary>
+        private static ShopController CreateShop(RectTransform parent, RectTransform menu, Button openButton, GameConfig config, UiFonts fonts,
+            SpriteSet sprites)
+        {
+            Color cyan = config.playerColor;
+            Color gold = config.energyCellColor;
+            RectTransform panel = CreatePanel("ShopPanel", parent, 0.9f);
+            Text title = CreateText("Title", panel, "SHOP", fonts.DisplayBlack, 84, TextAnchor.MiddleCenter, cyan);
+            PlaceCentered(title.rectTransform, new Vector2(0.5f, 0.858f), new Vector2(1000f, 120f));
+            AddTextGlow(title, cyan);
+
+            RectTransform coins = CreateRect("Coins", panel);
+            PlaceCentered(coins, new Vector2(0.5f, 0.808f), new Vector2(300f, 64f));
+            Image coinIcon = CreateImage("Icon", coins, sprites.IconCoin, gold);
+            PlaceCentered(coinIcon.rectTransform, new Vector2(0f, 0.5f), new Vector2(50f, 50f));
+            coinIcon.rectTransform.anchoredPosition = new Vector2(60f, 0f);
+            Text coinsText = CreateText("Value", coins, "0", fonts.DisplayBlack, 42, TextAnchor.MiddleLeft, gold);
+            Place(coinsText.rectTransform, Vector2.zero, Vector2.one, new Vector2(100f, 0f), Vector2.zero);
+
+            var tabs = new Object[CategoryTabNames.Length];
+            var pages = new Object[CategoryTabNames.Length];
+            var cards = new List<Object>();
+            for (int c = 0; c < CategoryTabNames.Length; c++)
+            {
+                Button tab = CreateNeonButton("Tab " + CategoryTabNames[c], panel, CategoryTabNames[c], cyan, config.backgroundColor, fonts, 28, sprites, false);
+                PlaceCentered((RectTransform)tab.transform, new Vector2(0.5f, 0.76f), new Vector2(236f, 76f));
+                ((RectTransform)tab.transform).anchoredPosition = new Vector2(-375f + 250f * c, 0f);
+                tabs[c] = tab;
+
+                RectTransform page = CreateRect("Page " + CategoryTabNames[c], panel);
+                Stretch(page);
+                pages[c] = page.gameObject;
+                List<CosmeticItem> items = CosmeticCatalog.InCategory((CosmeticCategory)c);
+                for (int i = 0; i < items.Count && i < 9; i++)
+                {
+                    float x = -320f + 320f * (i % 3);
+                    float y = 0.63f - 0.155f * (i / 3);
+                    cards.Add(CreateShopCard(page, items[i], new Vector2(x, 0f), y, config, fonts, sprites));
+                }
+
+                page.gameObject.SetActive(c == 0);
+            }
+
+            Text message = CreateText("Message", panel, "", fonts.BodyBold, 32, TextAnchor.MiddleCenter, Color.white);
+            PlaceCentered(message.rectTransform, new Vector2(0.5f, 0.2f), new Vector2(1000f, 60f));
+            AddTextShadow(message);
+
+            Button back = CreateNeonButton("BackButton", panel, "BACK", SoftWhite, config.backgroundColor, fonts, 40, sprites, false);
+            PlaceCentered((RectTransform)back.transform, new Vector2(0.5f, 0.12f), new Vector2(380f, 100f));
+
+            var shop = panel.gameObject.AddComponent<ShopController>();
+            SetReferences(shop,
+                ("shopPanel", panel.gameObject),
+                ("openButton", openButton),
+                ("closeButton", back),
+                ("coinsText", coinsText),
+                ("messageText", message),
+                ("menuPanel", menu.gameObject));
+            SetArray(shop, "tabs", tabs);
+            SetArray(shop, "pages", pages);
+            SetArray(shop, "cards", cards);
+            panel.gameObject.SetActive(false);
+            return shop;
+        }
+
+        /// <summary>A shop item: glass card with a preview, its name and a status line; tap to buy or equip.</summary>
+        private static ShopCard CreateShopCard(RectTransform page, CosmeticItem item, Vector2 offset, float y, GameConfig config, UiFonts fonts,
+            SpriteSet sprites)
+        {
+            Color cyan = config.playerColor;
+            RectTransform card = CreateGlass("Card " + item.Id, page, sprites);
+            PlaceCentered(card, new Vector2(0.5f, y), new Vector2(300f, 280f));
+            card.anchoredPosition = offset;
+            Image cardImage = card.GetComponent<Image>();
+            cardImage.raycastTarget = true;
+            var button = card.gameObject.AddComponent<Button>();
+            button.targetGraphic = cardImage;
+            button.transition = Selectable.Transition.None;
+            var navigation = button.navigation;
+            navigation.mode = Navigation.Mode.None;
+            button.navigation = navigation;
+            Image frame = card.Find("Edge").GetComponent<Image>();
+
+            RectTransform preview = CreateRect("Preview", card);
+            PlaceCentered(preview, new Vector2(0.5f, 0.62f), new Vector2(150f, 130f));
+            CreateCosmeticPreview(preview, item, config, sprites);
+
+            Text name = CreateText("Name", card, item.Name, fonts.Display, 28, TextAnchor.MiddleCenter, Color.white);
+            PlaceCentered(name.rectTransform, new Vector2(0.5f, 0.29f), new Vector2(290f, 44f));
+            Text status = CreateText("Status", card, "", fonts.BodyBold, 21, TextAnchor.MiddleCenter, SoftWhite);
+            PlaceCentered(status.rectTransform, new Vector2(0.5f, 0.12f), new Vector2(290f, 40f));
+
+            var shopCard = card.gameObject.AddComponent<ShopCard>();
+            var serialized = new SerializedObject(shopCard);
+            serialized.FindProperty("itemId").stringValue = item.Id;
+            serialized.FindProperty("button").objectReferenceValue = button;
+            serialized.FindProperty("statusText").objectReferenceValue = status;
+            serialized.FindProperty("frame").objectReferenceValue = frame;
+            serialized.FindProperty("accent").colorValue = cyan;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return shopCard;
+        }
+
+        /// <summary>Small picture of a cosmetic: a tinted orb, a shape, a streak with an orb, or an arena swatch.</summary>
+        private static void CreateCosmeticPreview(RectTransform preview, CosmeticItem item, GameConfig config, SpriteSet sprites)
+        {
+            Color cyan = config.playerColor;
+            switch (item.Category)
+            {
+                case CosmeticCategory.OrbColor:
+                {
+                    Color c = item.Id == "color.prism" ? new Color(1f, 0.6f, 0.9f) : item.Color;
+                    Image glow = CreateImage("Glow", preview, sprites.Glow, WithAlpha(c, 0.45f));
+                    PlaceCentered(glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(150f, 150f));
+                    Image orb = CreateImage("Orb", preview, sprites.Orb, c);
+                    PlaceCentered(orb.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(72f, 72f));
+                    if (item.Id == "color.prism")
+                    {
+                        Image ring = CreateImage("Ring", preview, sprites.Ring, new Color(0.5f, 1f, 0.9f));
+                        PlaceCentered(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(96f, 96f));
+                    }
+
+                    break;
+                }
+
+                case CosmeticCategory.Shape:
+                {
+                    Image glow = CreateImage("Glow", preview, sprites.Glow, WithAlpha(cyan, 0.35f));
+                    PlaceCentered(glow.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(150f, 150f));
+                    Sprite shape = item.Shape == OrbShape.Classic ? sprites.Orb : sprites.Shapes[(int)item.Shape];
+                    Image body = CreateImage("Shape", preview, shape, cyan);
+                    PlaceCentered(body.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(84f, 84f));
+                    break;
+                }
+
+                case CosmeticCategory.Trail:
+                {
+                    Color[] colors = item.Trail == TrailStyle.Rainbow
+                        ? new[] { new Color(0.3f, 0.6f, 1f), new Color(0.4f, 1f, 0.5f), new Color(1f, 0.85f, 0.3f), new Color(1f, 0.35f, 0.5f) }
+                        : new[] { cyan, cyan, cyan, cyan };
+                    float length = item.Trail == TrailStyle.Comet ? 1f : 0.8f;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float alpha = 0.2f + 0.2f * i;
+                        Sprite sprite = item.Trail == TrailStyle.Dotted ? sprites.Orb : item.Trail == TrailStyle.Sparkle ? sprites.Star : sprites.LineSoft;
+                        Image segment = CreateImage("Segment " + i, preview, sprite, WithAlpha(colors[i], alpha));
+                        bool line = sprite == sprites.LineSoft;
+                        float size = line ? 40f * length : 18f + 4f * i;
+                        PlaceCentered(segment.rectTransform, new Vector2(0.5f, 0.5f), line ? new Vector2(size, item.Trail == TrailStyle.Comet ? 40f : 26f) : new Vector2(size, size));
+                        segment.rectTransform.anchoredPosition = new Vector2(-70f + (line ? 38f * length : 30f) * i, 0f);
+                    }
+
+                    Image head = CreateImage("Orb", preview, sprites.Orb, cyan);
+                    PlaceCentered(head.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(46f, 46f));
+                    head.rectTransform.anchoredPosition = new Vector2(62f, 0f);
+                    break;
+                }
+
+                default:
+                {
+                    Image floor = CreateImage("Floor", preview, sprites.RoundRect, WithAlpha(item.Floor, 1f));
+                    floor.type = Image.Type.Sliced;
+                    floor.pixelsPerUnitMultiplier = 2f;
+                    Stretch(floor.rectTransform);
+                    Image glow = CreateImage("Glow", preview, sprites.RoundGlow, WithAlpha(item.Border, 0.6f));
+                    glow.type = Image.Type.Sliced;
+                    Place(glow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-24f, -24f), new Vector2(24f, 24f));
+                    Image edge = CreateImage("Edge", preview, sprites.RoundLine, WithAlpha(item.Border, 1f));
+                    edge.type = Image.Type.Sliced;
+                    Stretch(edge.rectTransform);
+                    Image orb = CreateImage("Orb", preview, sprites.Orb, cyan);
+                    PlaceCentered(orb.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(34f, 34f));
+                    orb.rectTransform.anchoredPosition = new Vector2(-28f, -16f);
+                    Image echoRing = CreateImage("Echo", preview, sprites.Ring, WithAlpha(config.echoColor, 1f));
+                    PlaceCentered(echoRing.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(38f, 38f));
+                    echoRing.rectTransform.anchoredPosition = new Vector2(30f, 18f);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>ACHIEVEMENTS screen: a scrolling list of every achievement with progress and rewards.</summary>
+        private static AchievementsController CreateAchievements(RectTransform parent, RectTransform menu, Button openButton, GameConfig config,
+            UiFonts fonts, SpriteSet sprites)
+        {
+            Color gold = config.energyCellColor;
+            RectTransform panel = CreatePanel("AchievementsPanel", parent, 0.9f);
+            Text title = CreateText("Title", panel, "ACHIEVEMENTS", fonts.DisplayBlack, 70, TextAnchor.MiddleCenter, gold);
+            PlaceCentered(title.rectTransform, new Vector2(0.5f, 0.858f), new Vector2(1060f, 110f));
+            AddTextGlow(title, gold);
+            Text summary = CreateText("Summary", panel, "0 / 0", fonts.Display, 36, TextAnchor.MiddleCenter, SoftWhite);
+            PlaceCentered(summary.rectTransform, new Vector2(0.5f, 0.81f), new Vector2(600f, 56f));
+
+            RectTransform viewport = CreateRect("Viewport", panel);
+            Place(viewport, new Vector2(0.5f, 0.18f), new Vector2(0.5f, 0.785f), new Vector2(-500f, 0f), new Vector2(500f, 0f));
+            viewport.gameObject.AddComponent<RectMask2D>();
+            var viewportImage = viewport.gameObject.AddComponent<Image>();
+            viewportImage.color = new Color(0f, 0f, 0f, 0.001f);
+            viewportImage.raycastTarget = true;
+
+            IReadOnlyList<Achievement> all = AchievementCatalog.All;
+            const float rowHeight = 150f;
+            RectTransform content = CreateRect("Content", viewport);
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.sizeDelta = new Vector2(0f, rowHeight * all.Count + 10f);
+            content.anchoredPosition = Vector2.zero;
+
+            var rows = new Object[all.Count];
+            for (int i = 0; i < all.Count; i++)
+            {
+                rows[i] = CreateAchievementRow(content, all[i], -(10f + rowHeight * i), config, fonts, sprites);
+            }
+
+            var scroll = viewport.gameObject.AddComponent<ScrollRect>();
+            scroll.content = content;
+            scroll.viewport = viewport;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Elastic;
+            scroll.scrollSensitivity = 30f;
+
+            Button back = CreateNeonButton("BackButton", panel, "BACK", SoftWhite, config.backgroundColor, fonts, 40, sprites, false);
+            PlaceCentered((RectTransform)back.transform, new Vector2(0.5f, 0.1f), new Vector2(380f, 100f));
+
+            var controller = panel.gameObject.AddComponent<AchievementsController>();
+            SetReferences(controller,
+                ("panel", panel.gameObject),
+                ("openButton", openButton),
+                ("closeButton", back),
+                ("summaryText", summary),
+                ("menuPanel", menu.gameObject));
+            SetArray(controller, "rows", rows);
+            panel.gameObject.SetActive(false);
+            return controller;
+        }
+
+        private static AchievementRow CreateAchievementRow(RectTransform content, Achievement achievement, float top, GameConfig config,
+            UiFonts fonts, SpriteSet sprites)
+        {
+            Color gold = config.energyCellColor;
+            RectTransform card = CreateGlass("Row " + achievement.Id, content, sprites);
+            card.anchorMin = new Vector2(0f, 1f);
+            card.anchorMax = new Vector2(1f, 1f);
+            card.pivot = new Vector2(0.5f, 1f);
+            card.sizeDelta = new Vector2(-20f, 136f);
+            card.anchoredPosition = new Vector2(0f, top);
+
+            Image trophy = CreateImage("Trophy", card, sprites.IconTrophy, gold);
+            PlaceCentered(trophy.rectTransform, new Vector2(0f, 0.5f), new Vector2(70f, 70f));
+            trophy.rectTransform.anchoredPosition = new Vector2(62f, 0f);
+
+            Text name = CreateText("Name", card, achievement.Name, fonts.Display, 30, TextAnchor.UpperLeft, Color.white);
+            Place(name.rectTransform, new Vector2(0f, 0.55f), new Vector2(0.7f, 0.92f), new Vector2(124f, 0f), Vector2.zero);
+            CosmeticItem exclusive = achievement.Exclusive;
+            string description = achievement.Description + (exclusive != null ? "  ·  " + exclusive.Name : "");
+            Text text = CreateText("Description", card, description, fonts.Body, 23, TextAnchor.UpperLeft, SoftWhite);
+            Place(text.rectTransform, new Vector2(0f, 0.3f), new Vector2(0.78f, 0.58f), new Vector2(124f, 0f), Vector2.zero);
+
+            Text reward = CreateText("Reward", card, "+" + achievement.Coins, fonts.DisplayBlack, 30, TextAnchor.UpperRight, gold);
+            Place(reward.rectTransform, new Vector2(0.7f, 0.55f), new Vector2(1f, 0.92f), Vector2.zero, new Vector2(-70f, 0f));
+            Image rewardCoin = CreateImage("Coin", card, sprites.IconCoin, gold);
+            rewardCoin.rectTransform.anchorMin = new Vector2(1f, 1f);
+            rewardCoin.rectTransform.anchorMax = new Vector2(1f, 1f);
+            rewardCoin.rectTransform.pivot = new Vector2(1f, 1f);
+            rewardCoin.rectTransform.sizeDelta = new Vector2(34f, 34f);
+            rewardCoin.rectTransform.anchoredPosition = new Vector2(-28f, -14f);
+
+            Image track = CreateImage("Track", card, sprites.RoundRect, new Color(1f, 1f, 1f, 0.1f));
+            track.type = Image.Type.Sliced;
+            track.pixelsPerUnitMultiplier = 3f;
+            Place(track.rectTransform, new Vector2(0f, 0.12f), new Vector2(1f, 0.26f), new Vector2(124f, 0f), new Vector2(-200f, 0f));
+            Image fill = CreateImage("Fill", track.transform, sprites.RoundRect, gold);
+            fill.type = Image.Type.Sliced;
+            fill.pixelsPerUnitMultiplier = 3f;
+            Place(fill.rectTransform, Vector2.zero, new Vector2(0f, 1f), Vector2.zero, Vector2.zero);
+
+            Text progress = CreateText("Progress", card, "0 / 0", fonts.Display, 24, TextAnchor.MiddleRight, SoftWhite);
+            Place(progress.rectTransform, new Vector2(1f, 0.04f), new Vector2(1f, 0.34f), new Vector2(-190f, 0f), new Vector2(-28f, 0f));
+
+            var row = card.gameObject.AddComponent<AchievementRow>();
+            var serialized = new SerializedObject(row);
+            serialized.FindProperty("achievementId").stringValue = achievement.Id;
+            serialized.FindProperty("trophy").objectReferenceValue = trophy;
+            serialized.FindProperty("barFill").objectReferenceValue = fill;
+            serialized.FindProperty("progressText").objectReferenceValue = progress;
+            serialized.FindProperty("nameText").objectReferenceValue = name;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            return row;
+        }
+
+        /// <summary>"ACHIEVEMENT UNLOCKED" banner under the HUD (never blocks touches).</summary>
+        private static ToastView CreateToast(RectTransform parent, GameConfig config, UiFonts fonts, SpriteSet sprites)
+        {
+            Color gold = config.energyCellColor;
+            RectTransform root = CreateRect("Toast", parent);
+            root.anchorMin = new Vector2(0.5f, 1f);
+            root.anchorMax = new Vector2(0.5f, 1f);
+            root.pivot = new Vector2(0.5f, 1f);
+            root.sizeDelta = new Vector2(920f, 140f);
+            root.anchoredPosition = new Vector2(0f, -230f);
+            var group = root.gameObject.AddComponent<CanvasGroup>();
+            group.blocksRaycasts = false;
+            group.interactable = false;
+
+            RectTransform card = CreateGlass("Card", root, sprites);
+            Stretch(card);
+            Image glow = CreateImage("Glow", card, sprites.RoundGlow, WithAlpha(gold, 0.55f));
+            glow.type = Image.Type.Sliced;
+            Place(glow.rectTransform, Vector2.zero, Vector2.one, new Vector2(-32f, -32f), new Vector2(32f, 32f));
+            Image trophy = CreateImage("Trophy", card, sprites.IconTrophy, gold);
+            PlaceCentered(trophy.rectTransform, new Vector2(0f, 0.5f), new Vector2(76f, 76f));
+            trophy.rectTransform.anchoredPosition = new Vector2(70f, 0f);
+
+            Text heading = CreateText("Heading", card, "ACHIEVEMENT UNLOCKED", fonts.BodyBold, 24, TextAnchor.UpperLeft, gold);
+            Place(heading.rectTransform, new Vector2(0f, 0.66f), new Vector2(1f, 0.92f), new Vector2(136f, 0f), new Vector2(-20f, 0f));
+            Text name = CreateText("Name", card, "", fonts.DisplayBlack, 36, TextAnchor.MiddleLeft, Color.white);
+            Place(name.rectTransform, new Vector2(0f, 0.32f), new Vector2(1f, 0.68f), new Vector2(136f, 0f), new Vector2(-20f, 0f));
+            Text reward = CreateText("Reward", card, "", fonts.BodyBold, 24, TextAnchor.LowerLeft, gold);
+            Place(reward.rectTransform, new Vector2(0f, 0.06f), new Vector2(1f, 0.34f), new Vector2(136f, 0f), new Vector2(-20f, 0f));
+
+            var toast = root.gameObject.AddComponent<ToastView>();
+            SetReferences(toast,
+                ("root", root),
+                ("group", group),
+                ("nameText", name),
+                ("rewardText", reward));
+            return toast;
         }
 
         /// <summary>Value readout (percentage or word) next to a settings slider's hint.</summary>

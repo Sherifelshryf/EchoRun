@@ -25,6 +25,9 @@ namespace EchoRun
 
         /// <summary>Everything runs slower.</summary>
         SlowTime,
+
+        /// <summary>Swarm only: a rare orb that removes your oldest echo. Never offered in Classic.</summary>
+        ClearEcho,
     }
 
     [Serializable]

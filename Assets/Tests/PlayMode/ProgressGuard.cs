@@ -24,6 +24,7 @@ namespace EchoRun.Tests
         private bool showFps;
         private int swarmBest;
         private int mode;
+        private string profile;
 
         [OneTimeSetUp]
         public void SaveProgress()
@@ -47,6 +48,10 @@ namespace EchoRun.Tests
             showFps = SettingsStore.ShowFps;
             swarmBest = ProgressStore.SwarmBestScore;
             mode = ProgressStore.SelectedMode;
+
+            // Coins, cosmetics and achievements: tests start from a fresh profile; the developer's comes back after.
+            profile = ProfileStore.Snapshot();
+            ProfileStore.ResetProfile();
 
             // Tests assume Classic with finger-follow steering, whatever the developer last played.
             ProgressStore.SelectedMode = (int)GameMode.Classic;
@@ -80,6 +85,7 @@ namespace EchoRun.Tests
             SettingsStore.ShowFps = showFps;
             ProgressStore.SwarmBestScore = swarmBest;
             ProgressStore.SelectedMode = mode;
+            ProfileStore.Restore(profile);
 
             ProgressStore.Save();
         }
